@@ -1,0 +1,25 @@
+# Ignore backups and extracts
+DravYantra_extracted/
+DravYantra_fast/
+flutter/
+
+# Ignore backend dependencies and secrets
+backend/node_modules/
+backend/.env
+backend/serviceAccountKey.json
+
+# Ignore IDE files
+.idea/
+
+# Sensitive Firebase Info
+fleet_owner_app/android/app/google-services.json
+fleet_owner_app/lib/firebase_options.dart
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Archives
+*.zip
+*.tar
+*.tar.gz

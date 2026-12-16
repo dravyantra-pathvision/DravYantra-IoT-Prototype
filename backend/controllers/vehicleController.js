@@ -1,5 +1,6 @@
 // controllers/vehicleController.js
 const vehicleService = require('../services/vehicleService');
+const localTelemetryStore = require('../services/localTelemetryStore');
 const { handleError } = require('../utils/responseHandler');
 const { logAuditEvent } = require('../utils/auditLogger');
 
@@ -9,7 +10,8 @@ const getVehicles = async (req, res) => {
     const list = available ? await vehicleService.getAvailableVehicles(req.user.uid) : await vehicleService.getAllVehicles(req.user.uid);
     res.json(list);
   } catch (err) {
-    handleError(res, 'Error fetching vehicles', err);
+    console.warn('[vehicleController] DB unavailable, using local telemetry vehicle:', err.message);
+    res.json(localTelemetryStore.getLocalVehicles());
   }
 };
 

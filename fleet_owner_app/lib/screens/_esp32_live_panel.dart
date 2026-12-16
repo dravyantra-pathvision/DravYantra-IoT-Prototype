@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import '../core/config.dart';
 import '../core/theme.dart';
 
 class Esp32LivePanel extends StatefulWidget {
@@ -18,9 +19,11 @@ class Esp32LivePanel extends StatefulWidget {
 }
 
 class _Esp32LivePanelState extends State<Esp32LivePanel> {
-  static const _deviceId = 'DRV_ESP32_001';
-  static const _apiUrl   = 'http://localhost:3000/api/telemetry/live?deviceId=$_deviceId';
-  static const _pollMs   = 5000; // Matches ESP32 send interval
+  static const List<String> _availableDevices = ['DRAV-001', 'DRV_ESP32_001'];
+  String _deviceId = 'DRAV-001';
+  static const _pollMs = 5000;
+
+  String get _apiUrl => '${AppConfig.apiBaseUrl}/api/telemetry/live?deviceId=$_deviceId';
 
   Timer? _timer;
   bool _loading = true;
@@ -35,6 +38,13 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
 
   // Real-time sensor readings & calculations
   double? _lat, _lng, _speed, _vibration;
+  bool _gpsFix = false;
+  int? _gpsSats;
+  bool _vibrationMoving = false;
+  Map<String, dynamic>? _fuelSensor;
+  Map<String, dynamic>? _analytics;
+
+  // Legacy MPU6050 fields (kept for DRV_ESP32_001 compatibility)
   double? _accelX, _accelY, _accelZ;
   double? _totalAccel, _gForce, _pitch, _roll;
   String _roadQuality = 'Smooth';
@@ -66,12 +76,19 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
         final v       = data['vehicle'] as Map<String, dynamic>?;
         final stats   = data['stats'] as Map<String, dynamic>? ?? {};
         final history = (data['history'] as List?) ?? [];
+        final fuelMap = data['fuelSensor'] as Map<String, dynamic>?;
+        final analyticsMap = data['analytics'] as Map<String, dynamic>?;
 
         setState(() {
           _loading         = false;
           _connected       = data['connected'] == true;
           _lastPacket      = data['lastPacketAt'] as String?;
           _uptime          = data['uptimeFormatted'] as String? ?? '--';
+          _gpsFix          = data['gpsFixBool'] == true || data['gpsFix'] == 'fixed' || data['gpsFix'] == true;
+          _gpsSats         = (data['gpsSats'] as num?)?.toInt();
+          _vibrationMoving = data['vibrationMoving'] == true;
+          _fuelSensor      = fuelMap;
+          _analytics       = analyticsMap;
           _totalPackets    = (stats['totalPackets'] as num?)?.toInt() ?? 0;
           _totalDistanceKm = (stats['totalDistanceKm'] as num?)?.toDouble() ?? 0.0;
           _maxSpeed        = (stats['maxSpeed'] as num?)?.toDouble() ?? 0.0;
@@ -93,6 +110,12 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
             _roadQuality  = (v['roadQuality'] as String?) ?? 'Smooth';
             _motionStatus = (v['motionStatus'] as String?) ?? 'Stationary';
             _status       = (v['status'] as String?) ?? 'idle';
+          } else {
+            _lat = null;
+            _lng = null;
+            _speed = null;
+            _vibration = null;
+            _status = 'idle';
           }
 
           // Build vibration sparkline history
@@ -185,10 +208,40 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Node: $_deviceId  •  Vehicle: KA 33 ESP 001  •  Hardware: ESP32 + NEO-6M GPS + MPU6050',
+                      _deviceId == 'DRAV-001'
+                          ? 'Node: $_deviceId  •  Hardware: ESP32 + GPS + ADXL345 + BLE Fuel'
+                          : 'Node: $_deviceId  •  Vehicle: KA 33 ESP 001  •  Hardware: ESP32 + NEO-6M GPS + MPU6050',
                       style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                     ),
                   ],
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.only(right: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _deviceId,
+                    isDense: true,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                    items: _availableDevices
+                        .map((id) => DropdownMenuItem(value: id, child: Text(id)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val == null || val == _deviceId) return;
+                      setState(() {
+                        _deviceId = val;
+                        _loading = true;
+                        _fuelSensor = null;
+                      });
+                      _fetchData();
+                    },
+                  ),
                 ),
               ),
               // Connection status pill
@@ -265,10 +318,12 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
                     icon: Icons.my_location_rounded,
                     iconColor: const Color(0xFF2563EB),
                     title: 'GPS POSITION (NEO-6M)',
-                    badge: 'FIXED 3D',
-                    badgeColor: const Color(0xFF2563EB),
-                    primaryValue: _lat != null ? '${_lat!.toStringAsFixed(6)}° N' : '--',
-                    subValue: _lng != null ? '${_lng!.toStringAsFixed(6)}° E' : '--',
+                    badge: _gpsFix
+                        ? 'FIX (${_gpsSats ?? '--'} SATS)'
+                        : 'NO FIX (${_gpsSats ?? 0} SATS)',
+                    badgeColor: _gpsFix ? const Color(0xFF2563EB) : const Color(0xFFD97706),
+                    primaryValue: _lat != null ? '${_lat!.toStringAsFixed(6)}° N' : (_connected ? 'Waiting for fix' : '--'),
+                    subValue: _lng != null ? '${_lng!.toStringAsFixed(6)}° E' : 'Sats: ${_gpsSats ?? 0}',
                     metricLabel: 'Geo Coordinates',
                     footerText: 'Distance Traveled: ${_totalDistanceKm.toStringAsFixed(3)} km',
                   ),
@@ -279,39 +334,50 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
                     iconColor: const Color(0xFF059669),
                     title: 'SPEED & MOTION',
                     badge: _motionStatus.toUpperCase(),
-                    badgeColor: _speed != null && _speed! > 0.5 ? AppTheme.success : AppTheme.textSecondary,
-                    primaryValue: _speed != null ? '${_speed!.toStringAsFixed(2)} km/h' : '0.00 km/h',
+                    badgeColor: (_speed != null && _speed! > 0.5) || _vibrationMoving
+                        ? AppTheme.success
+                        : AppTheme.textSecondary,
+                    primaryValue: _speed != null ? '${_speed!.toStringAsFixed(1)} km/h' : '0.0 km/h',
                     subValue: 'Status: ${_status.toUpperCase()}',
                     metricLabel: 'GPS Ground Speed',
                     footerText: 'Max Speed: ${_maxSpeed.toStringAsFixed(1)} km/h  •  Avg: ${_avgSpeed.toStringAsFixed(1)} km/h',
                   ),
 
-                  // 3. Dynamic Vibration & Road Quality (Calculated from MPU6050)
+                  // 3. Dynamic Vibration (ADXL345 / MPU6050)
                   _HardwareCard(
                     icon: Icons.vibration_rounded,
                     iconColor: _vibration != null && _vibration! > 1.5 ? AppTheme.danger : const Color(0xFFD97706),
-                    title: 'VIBRATION CALCULATION',
-                    badge: _roadQuality.toUpperCase(),
-                    badgeColor: _vibration != null && _vibration! > 1.5 ? AppTheme.danger : const Color(0xFFD97706),
-                    primaryValue: _vibration != null ? '${_vibration!.toStringAsFixed(3)} m/s²' : '--',
-                    subValue: 'Formula: ||a| - 9.80665|',
+                    title: _deviceId == 'DRAV-001' ? 'VIBRATION (ADXL345)' : 'VIBRATION CALCULATION',
+                    badge: _deviceId == 'DRAV-001'
+                        ? (_vibrationMoving ? 'MOVING' : 'STILL')
+                        : _roadQuality.toUpperCase(),
+                    badgeColor: (_vibration != null && _vibration! > 1.5) || _vibrationMoving
+                        ? const Color(0xFFD97706)
+                        : AppTheme.textSecondary,
+                    primaryValue: _vibration != null ? '${_vibration!.toStringAsFixed(2)} m/s²' : '--',
+                    subValue: _deviceId == 'DRAV-001'
+                        ? 'Road: $_roadQuality'
+                        : 'Formula: ||a| - 9.80665|',
                     metricLabel: 'Dynamic Net Shock',
                     sparkline: _vibHistory,
                     footerText: 'Avg Shock: ${_avgVibration.toStringAsFixed(3)} m/s²',
                   ),
 
-                  // 4. IMU 3-Axis & G-Force
-                  _HardwareCard(
-                    icon: Icons.explore_rounded,
-                    iconColor: const Color(0xFF7C3AED),
-                    title: 'TRI-AXIS ACCELEROMETER',
-                    badge: _gForce != null ? '${_gForce!.toStringAsFixed(2)} G' : '1.00 G',
-                    badgeColor: const Color(0xFF7C3AED),
-                    primaryValue: _totalAccel != null ? '${_totalAccel!.toStringAsFixed(2)} m/s²' : '9.81 m/s²',
-                    subValue: 'Pitch: ${_pitch?.toStringAsFixed(1) ?? "0.0"}°  •  Roll: ${_roll?.toStringAsFixed(1) ?? "0.0"}°',
-                    metricLabel: 'Magnitude: √(ax²+ay²+az²)',
-                    footerText: 'ax: ${_accelX?.toStringAsFixed(2) ?? "--"}  |  ay: ${_accelY?.toStringAsFixed(2) ?? "--"}  |  az: ${_accelZ?.toStringAsFixed(2) ?? "--"}',
-                  ),
+                  // 4. BLE Fuel Sensor (or Legacy Tri-Axis IMU)
+                  if (_fuelSensor != null || _deviceId == 'DRAV-001')
+                    _buildFuelCard()
+                  else
+                    _HardwareCard(
+                      icon: Icons.explore_rounded,
+                      iconColor: const Color(0xFF7C3AED),
+                      title: 'TRI-AXIS ACCELEROMETER',
+                      badge: _gForce != null ? '${_gForce!.toStringAsFixed(2)} G' : '1.00 G',
+                      badgeColor: const Color(0xFF7C3AED),
+                      primaryValue: _totalAccel != null ? '${_totalAccel!.toStringAsFixed(2)} m/s²' : '9.81 m/s²',
+                      subValue: 'Pitch: ${_pitch?.toStringAsFixed(1) ?? "0.0"}°  •  Roll: ${_roll?.toStringAsFixed(1) ?? "0.0"}°',
+                      metricLabel: 'Magnitude: √(ax²+ay²+az²)',
+                      footerText: 'ax: ${_accelX?.toStringAsFixed(2) ?? "--"}  |  ay: ${_accelY?.toStringAsFixed(2) ?? "--"}  |  az: ${_accelZ?.toStringAsFixed(2) ?? "--"}',
+                    ),
                 ];
 
                 if (isDesktop) {
@@ -339,6 +405,11 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
 
             const SizedBox(height: 16),
 
+            // ── BACKEND FUEL, LOSS, MILEAGE & CARBON ANALYTICS ─────────────
+            _buildAnalyticsStrip(context),
+
+            const SizedBox(height: 16),
+
             // ── BOTTOM ACTION BAR ──────────────────────────────────────────
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -353,7 +424,9 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Live Pin: ${_lat?.toStringAsFixed(7) ?? "13.2864"}, ${_lng?.toStringAsFixed(7) ?? "77.5948"} (Bengaluru / Chikkaballapura)',
+                      _lat != null && _lng != null
+                          ? 'Live Pin: ${_lat!.toStringAsFixed(6)}, ${_lng!.toStringAsFixed(6)}'
+                          : 'Live Pin: Waiting for GPS fix from $_deviceId...',
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 12,
@@ -380,6 +453,163 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildAnalyticsStrip(BuildContext context) {
+    final a = _analytics ?? {};
+    final fuelLevelL = (a['fuelLevelLiters'] as num?)?.toDouble() ?? 0.0;
+    final tankCapL = (a['tankCapacityL'] as num?)?.toDouble() ?? 100.0;
+    final consumedL = (a['fuelConsumedL'] as num?)?.toDouble() ?? 0.0;
+    final totalSpend = (a['fuelCostRupees'] as num?)?.toDouble() ?? 0.0;
+    final lossL = (a['totalLossLiters'] as num?)?.toDouble() ?? 0.0;
+    final lossRs = (a['totalLossRupees'] as num?)?.toDouble() ?? 0.0;
+    final avgMil = (a['avgMileageKmL'] as num?)?.toDouble() ?? 0.0;
+    final co2Emitted = (a['co2EmittedKg'] as num?)?.toDouble() ?? 0.0;
+    final co2Avoided = (a['co2AvoidedKg'] as num?)?.toDouble() ?? 0.0;
+    final carbonReduced = (a['carbonReducedKg'] as num?)?.toDouble() ?? 0.0;
+    final suspectCount = (a['suspectLogCount'] as num?)?.toInt() ?? 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'BACKEND TELEMETRY CALCULATIONS (LIVE)',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textSecondary,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _MiniCalcChip(
+                label: 'Fuel Level',
+                value: '${fuelLevelL.toStringAsFixed(1)} / ${tankCapL.toStringAsFixed(0)} L',
+                color: const Color(0xFF0891B2),
+                onTap: () => context.go('/fuel'),
+              ),
+              _MiniCalcChip(
+                label: 'Consumed / Spend',
+                value: '${consumedL.toStringAsFixed(2)} L • ₹${totalSpend.toStringAsFixed(0)}',
+                color: AppTheme.primaryBlue,
+                onTap: () => context.go('/fuel-consumed'),
+              ),
+              _MiniCalcChip(
+                label: 'Fuel Loss',
+                value: '${lossL.toStringAsFixed(2)} L • ₹${lossRs.toStringAsFixed(0)}',
+                color: AppTheme.danger,
+                onTap: () => context.go('/fuel-loss'),
+              ),
+              _MiniCalcChip(
+                label: 'Avg Mileage',
+                value: '${avgMil.toStringAsFixed(2)} km/L',
+                color: Colors.deepPurple,
+                onTap: () => context.go('/fuel'),
+              ),
+              _MiniCalcChip(
+                label: 'CO₂ & Carbon',
+                value: '${co2Emitted.toStringAsFixed(2)} kg CO₂ • ${co2Avoided.toStringAsFixed(2)} kg saved (${carbonReduced.toStringAsFixed(2)} kg C)',
+                color: AppTheme.success,
+                onTap: () => context.go('/carbon-analytics'),
+              ),
+              _MiniCalcChip(
+                label: 'Suspect Logs',
+                value: '$suspectCount flagged',
+                color: suspectCount > 0 ? AppTheme.danger : AppTheme.textSecondary,
+                onTap: () => context.go('/fuel'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFuelCard() {
+    final fs = _fuelSensor;
+    final a = _analytics;
+    final online = fs?['online'] == true;
+    final percent = (fs?['percent'] as num?)?.toDouble();
+    final liters = (a?['fuelLevelLiters'] as num?)?.toDouble();
+    final smoothed = (fs?['smoothed'] as num?)?.toDouble();
+    final raw = (fs?['raw'] as num?)?.toInt();
+    final batteryV = (fs?['batteryV'] as num?)?.toDouble();
+    final tempC = (fs?['tempC'] as num?)?.toInt();
+    final tilt = (fs?['tilt'] as num?)?.toInt();
+    final ageS = (fs?['ageS'] as num?)?.toInt();
+
+    return _HardwareCard(
+      icon: Icons.local_gas_station_rounded,
+      iconColor: online ? const Color(0xFF0891B2) : Colors.grey.shade600,
+      title: 'BLE FUEL SENSOR',
+      badge: online ? 'ONLINE' : (fs != null ? 'STALE (${ageS ?? "--"}s)' : 'WAITING'),
+      badgeColor: online ? AppTheme.success : const Color(0xFFD97706),
+      primaryValue: percent != null
+          ? '${percent.toStringAsFixed(1)} %${liters != null ? " (${liters.toStringAsFixed(1)} L)" : ""}'
+          : '-- %',
+      subValue: smoothed != null
+          ? 'Smoothed: ${smoothed.toStringAsFixed(1)}  •  Raw: ${raw ?? "--"}'
+          : 'Waiting for BLE beacon',
+      metricLabel: 'BLE Fuel Level',
+      footerText: 'Batt: ${batteryV?.toStringAsFixed(1) ?? "--"}V  |  Temp: ${tempC ?? "--"}°C  |  Tilt: ${tilt ?? "--"}°',
+    );
+  }
+}
+
+class _MiniCalcChip extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _MiniCalcChip({
+    required this.label,
+    required this.value,
+    required this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withOpacity(0.25)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
       ),
     );
   }

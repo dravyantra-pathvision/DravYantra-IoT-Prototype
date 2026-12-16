@@ -3,10 +3,12 @@ DravYantra_extracted/
 DravYantra_fast/
 flutter/
 
-# Ignore backend dependencies and secrets
+# Ignore backend dependencies, secrets, and runtime telemetry data
 backend/node_modules/
 backend/.env
 backend/serviceAccountKey.json
+backend/data/telemetry_live.json
+backend/data/fuel_logs.json
 
 # Ignore IDE files
 .idea/

@@ -2318,6 +2318,7 @@ class DataEngine extends ChangeNotifier {
         await _loadTrips();
         await _loadVehicles();
         await _loadDrivers();
+        await _loadFuelLogs();
         await _loadSummary();
       }();
     });

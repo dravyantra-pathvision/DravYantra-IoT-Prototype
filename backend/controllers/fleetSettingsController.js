@@ -3,6 +3,7 @@
 const { pool } = require('../config/dbconfig');
 const { handleError } = require('../utils/responseHandler');
 const { logAuditEvent } = require('../utils/auditLogger');
+const fleetSettingsStore = require('../services/fleetSettingsStore');
 
 const getFleetSettings = async (req, res) => {
   const uid = req.user?.uid || 'default_user';
@@ -54,7 +55,22 @@ const getFleetSettings = async (req, res) => {
       heartbeatTimeoutSeconds:    Number(row.heartbeat_timeout_seconds     ?? 120),
     });
   } catch (err) {
-    handleError(res, 'Error fetching fleet settings', err);
+    console.warn('[fleetSettingsController] DB unavailable, using local settings:', err.message);
+    const local = fleetSettingsStore.readFleetSettings();
+    return res.json({
+      speedThreshold: local.speedThreshold ?? 70,
+      fuelDropThreshold: local.fuelDropThreshold ?? 2.0,
+      idleLimit: local.idleLimit ?? 15,
+      fastagThreshold: local.fastagThreshold ?? 500,
+      mileageThreshold: local.mileageThreshold ?? 4.0,
+      fuelPricePerLiter: local.fuelPricePerLiter ?? 92.0,
+      co2FactorPerLiter: local.co2FactorPerLiter ?? 2.68,
+      whatsappEnabled: true,
+      smsEnabled: false,
+      pushEnabled: true,
+      emailEnabled: true,
+      perTypeToggles: { overSpeed: true, excessIdle: true, fuelDrop: true, geoFence: true, harshBraking: true, eWayBill: true, fastag: true, gpsLost: true },
+    });
   }
 };
 

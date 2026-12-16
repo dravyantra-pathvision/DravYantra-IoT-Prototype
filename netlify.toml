@@ -1,0 +1,7 @@
+[build]
+  publish = "fleet_owner_app/build/web"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

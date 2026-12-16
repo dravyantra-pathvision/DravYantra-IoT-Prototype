@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readFleetSettings } = require('./fleetSettingsStore');
+const localTelemetryStore = require('./localTelemetryStore');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'trips.json');
@@ -102,7 +103,22 @@ module.exports = {
   init: () => ensure(),
   getAllTrips: async (uid) => {
     const all = readAll();
-    return all.filter(t => t.uid === uid && t.tripCompleted !== true && t.status !== 'completed');
+    const userTrips = all.filter(t => t.uid === uid && t.tripCompleted !== true && t.status !== 'completed');
+    const liveTrips = localTelemetryStore.getLocalTrips();
+    return [...liveTrips, ...userTrips];
+  },
+  getSummary: async (uid, fromDate, toDate) => {
+    const live = localTelemetryStore.getTripSummary('today');
+    return {
+      totalFuelUsed: live.totalFuelLiters,
+      totalFuelWasted: live.totalFuelWastedLiters,
+      totalFuelSaved: live.totalFuelSavedLiters,
+      totalMoneyWasted: live.totalMoneyWasted,
+      totalMoneySaved: live.totalMoneySaved,
+      totalIdleMinutes: live.totalIdleMinutes,
+      totalIdleRupees: live.totalIdleRupees,
+      totalFuelRupees: live.totalFuelRupees,
+    };
   },
   createTrip: async (uid, data) => {
     const all = readAll();

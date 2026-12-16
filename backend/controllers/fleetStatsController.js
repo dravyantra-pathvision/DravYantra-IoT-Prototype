@@ -4,6 +4,7 @@
 'use strict';
 const { pool }           = require('../config/dbconfig');
 const fleetStatsEngine   = require('../services/fleetStatsEngine');
+const localTelemetryStore = require('../services/localTelemetryStore');
 const { handleError }    = require('../utils/responseHandler');
 
 // GET /api/analytics/fleet?period=today|week|month|year
@@ -15,7 +16,8 @@ const getFleetStats = async (req, res) => {
     const stats = await fleetStatsEngine.getFleetStats(uid, period, from, to);
     res.json(stats);
   } catch (err) {
-    handleError(res, 'Error fetching fleet stats', err);
+    console.warn('[fleetStatsController] DB unavailable, using local telemetry calculations:', err.message);
+    res.json(localTelemetryStore.getFleetStats(period));
   }
 };
 
@@ -66,7 +68,8 @@ const getVehicleStatuses = async (req, res) => {
 
     res.json(rows);
   } catch (err) {
-    handleError(res, 'Error fetching vehicle statuses', err);
+    console.warn('[fleetStatsController] getVehicleStatuses DB fallback:', err.message);
+    res.json(localTelemetryStore.getLocalVehicles());
   }
 };
 
@@ -88,7 +91,8 @@ const getDeviceStatuses = async (req, res) => {
     );
     res.json(result.rows);
   } catch (err) {
-    handleError(res, 'Error fetching device statuses', err);
+    console.warn('[fleetStatsController] getDeviceStatuses DB fallback:', err.message);
+    res.json(localTelemetryStore.getLocalDevices());
   }
 };
 
@@ -106,7 +110,9 @@ const getFuelRefills = async (req, res) => {
     const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (err) {
-    handleError(res, 'Error fetching fuel refills', err);
+    console.warn('[fleetStatsController] getFuelRefills DB fallback:', err.message);
+    const refills = localTelemetryStore.getFuelLogs().filter(l => !l.isSuspect);
+    res.json(refills);
   }
 };
 
@@ -124,7 +130,9 @@ const getFuelThefts = async (req, res) => {
     const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (err) {
-    handleError(res, 'Error fetching fuel thefts', err);
+    console.warn('[fleetStatsController] getFuelThefts DB fallback:', err.message);
+    const thefts = localTelemetryStore.getFuelLogs().filter(l => l.isSuspect);
+    res.json(thefts);
   }
 };
 
@@ -144,7 +152,9 @@ const getTelemetryHistory = async (req, res) => {
     const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (err) {
-    handleError(res, 'Error fetching telemetry history', err);
+    console.warn('[fleetStatsController] getTelemetryHistory DB fallback:', err.message);
+    const live = localTelemetryStore.getLiveData();
+    res.json(live?.history || []);
   }
 };
 

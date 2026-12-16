@@ -1,5 +1,6 @@
 // controllers/fuelController.js
 const fuelService = require('../services/fuelService');
+const localTelemetryStore = require('../services/localTelemetryStore');
 const { handleError } = require('../utils/responseHandler');
 
 const getFuelLogs = async (req, res) => {
@@ -7,7 +8,8 @@ const getFuelLogs = async (req, res) => {
     const list = await fuelService.getAllFuelLogs(req.user.uid);
     res.json(list);
   } catch (err) {
-    handleError(res, 'Error fetching fuel logs', err);
+    console.warn('[fuelController] DB unavailable, using local fuel logs:', err.message);
+    res.json(localTelemetryStore.getFuelLogs());
   }
 };
 
@@ -16,7 +18,9 @@ const createFuelLog = async (req, res) => {
     const row = await fuelService.createFuelLog(req.user.uid, req.body);
     res.json(row);
   } catch (err) {
-    handleError(res, 'Error saving fuel log', err);
+    console.warn('[fuelController] DB unavailable, saving fuel log locally:', err.message);
+    const saved = localTelemetryStore.addFuelLog(req.body);
+    res.json(saved);
   }
 };
 

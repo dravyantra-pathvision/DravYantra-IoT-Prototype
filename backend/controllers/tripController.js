@@ -175,7 +175,9 @@ const getSummary = async (req, res) => {
     }
 
     const summary = await tripService.getSummary(req.user.uid, fromDate, toDate);
-    const totalFuelRupees  = Math.round((summary.totalFuelUsed || 0) * 100);
+    const totalFuelRupees  = Number(summary.totalFuelRupees !== undefined
+      ? summary.totalFuelRupees
+      : Math.round((summary.totalFuelUsed || 0) * 92));
     const totalIdleMinutes = Number(summary.totalIdleMinutes || 0);
     const totalIdleRupees  = Number(summary.totalIdleRupees !== undefined
       ? summary.totalIdleRupees

@@ -1,6 +1,7 @@
 // controllers/savingsWalletController.js
 'use strict';
 const savingsWalletEngine = require('../services/savingsWalletEngine');
+const localTelemetryStore = require('../services/localTelemetryStore');
 
 exports.getSavingsWallet = async (req, res) => {
   try {
@@ -10,8 +11,8 @@ exports.getSavingsWallet = async (req, res) => {
     const data = await savingsWalletEngine.getSavingsWallet(uid, period || 'month', from, to);
     return res.json(data);
   } catch (error) {
-    console.error('Error fetching savings wallet stats:', error);
-    return res.status(500).json({ error: 'Failed to retrieve savings wallet metrics' });
+    console.warn('[savingsWalletController] DB unavailable, using local telemetry calculations:', error.message);
+    return res.json(localTelemetryStore.getSavingsWallet(req.query?.period || 'month'));
   }
 };
 

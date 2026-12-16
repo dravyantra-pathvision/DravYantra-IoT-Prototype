@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: dravyantra-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEFAULT_TANK_CAPACITY_L
+        value: "100"
+      - key: DEFAULT_FUEL_PRICE_RS
+        value: "92"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

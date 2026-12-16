@@ -12,6 +12,94 @@ const safetyEngine              = require('../services/telemetry/safetyEngine');
 const deviceHealthEngine        = require('../services/telemetry/deviceHealthEngine');
 const tripCalculationEngine     = require('../services/tripCalculationEngine');
 const alertLifecycleService     = require('../services/alertLifecycleService');
+const localTelemetryStore       = require('../services/localTelemetryStore');
+
+function toFiniteNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeTelemetryPacket(raw = {}) {
+  // Extract raw tri-axial accelerometer data from ESP32 MPU6050 (legacy format)
+  let ax = 0, ay = 0, az = 0;
+  let totalAccel = 0;
+  let gForce = 0;
+  let mpuVibration = 0;
+  let pitch = 0;
+  let roll = 0;
+
+  if (raw.mpu6050 && (raw.mpu6050.available || raw.mpu6050.accel_x_ms2 !== undefined)) {
+    ax = Number(raw.mpu6050.accel_x_ms2) || 0;
+    ay = Number(raw.mpu6050.accel_y_ms2) || 0;
+    az = Number(raw.mpu6050.accel_z_ms2) || 0;
+    totalAccel = Math.sqrt(ax * ax + ay * ay + az * az);
+    gForce = parseFloat((totalAccel / 9.80665).toFixed(3));
+    mpuVibration = Math.max(0, parseFloat(Math.abs(totalAccel - 9.80665).toFixed(3)));
+
+    const radToDeg = 180 / Math.PI;
+    pitch = parseFloat((Math.atan2(ax, Math.sqrt(ay * ay + az * az)) * radToDeg).toFixed(2));
+    roll = parseFloat((Math.atan2(ay, Math.sqrt(ax * ax + az * az)) * radToDeg).toFixed(2));
+  }
+
+  const lat = toFiniteNumber(raw.lat ?? raw.gps?.lat ?? raw.gps?.latitude);
+  const lng = toFiniteNumber(raw.lng ?? raw.gps?.lng ?? raw.gps?.longitude);
+  const speed = toFiniteNumber(raw.speed ?? raw.gps?.speed_kmh ?? raw.gps?.speed_kmph) ?? 0.0;
+  const gpsFix = raw.gps?.fix !== undefined ? Boolean(raw.gps.fix) : (lat !== null && lng !== null);
+  const gpsSats = toFiniteNumber(raw.gps?.sats);
+
+  // Vibration: supports object { value, moving } (ADXL345 sketch) or numeric / MPU6050
+  const vibObj = raw.vibration && typeof raw.vibration === 'object' ? raw.vibration : null;
+  const vibration = vibObj
+    ? (toFiniteNumber(vibObj.value) ?? 0.0)
+    : (toFiniteNumber(raw.vibration) ?? mpuVibration ?? 0.0);
+  const vibrationMoving = vibObj && vibObj.moving !== undefined
+    ? Boolean(vibObj.moving)
+    : (vibration > 0.5);
+
+  // Fuel: supports object { online, age_s, raw, smoothed, percent, battery_v, temp_c, tilt } or numeric
+  const fuelObj = raw.fuel && typeof raw.fuel === 'object' ? raw.fuel : null;
+  const fuel = fuelObj
+    ? (toFiniteNumber(fuelObj.percent) ?? toFiniteNumber(fuelObj.smoothed))
+    : toFiniteNumber(raw.fuel ?? raw.fuel_level_liters);
+
+  const fuelSensor = fuelObj ? {
+    online: Boolean(fuelObj.online),
+    ageS: toFiniteNumber(fuelObj.age_s),
+    raw: toFiniteNumber(fuelObj.raw),
+    smoothed: toFiniteNumber(fuelObj.smoothed),
+    percent: toFiniteNumber(fuelObj.percent),
+    batteryV: toFiniteNumber(fuelObj.battery_v),
+    tempC: toFiniteNumber(fuelObj.temp_c),
+    tilt: toFiniteNumber(fuelObj.tilt),
+  } : null;
+
+  const uptimeMs = toFiniteNumber(raw.uptime_ms ?? raw.uptimeMs)
+    ?? (toFiniteNumber(raw.uptime_s) !== null ? Math.round(toFiniteNumber(raw.uptime_s) * 1000) : null);
+
+  return {
+    ...raw,
+    deviceId: raw.deviceId || raw.device_id,
+    lat,
+    lng,
+    speed,
+    gpsFix,
+    gpsSats,
+    power: raw.power ?? (raw.engine_power !== null && raw.engine_power !== undefined ? raw.engine_power : true),
+    fuel,
+    fuelSensor,
+    vibration,
+    vibrationMoving,
+    accelX: ax,
+    accelY: ay,
+    accelZ: az,
+    totalAccel: parseFloat(totalAccel.toFixed(3)),
+    gForce,
+    pitch,
+    roll,
+    uptimeMs,
+  };
+}
 
 function haversineDistanceKm(lat1, lon1, lat2, lon2) {
   if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
@@ -30,54 +118,26 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
 // Main handler
 // ═══════════════════════════════════════════════════════════════════════════════
 const ingestTelemetry = async (req, res) => {
-  const raw = req.body || {};
-
-  // Extract raw tri-axial accelerometer data from ESP32 MPU6050
-  let ax = 0, ay = 0, az = 0;
-  let totalAccel = 0;
-  let gForce = 0;
-  let mpuVibration = 0;
-  let pitch = 0;
-  let roll = 0;
-
-  if (raw.mpu6050 && (raw.mpu6050.available || raw.mpu6050.accel_x_ms2 !== undefined)) {
-    ax = Number(raw.mpu6050.accel_x_ms2) || 0;
-    ay = Number(raw.mpu6050.accel_y_ms2) || 0;
-    az = Number(raw.mpu6050.accel_z_ms2) || 0;
-    totalAccel = Math.sqrt(ax * ax + ay * ay + az * az);
-    gForce = parseFloat((totalAccel / 9.80665).toFixed(3));
-    // Dynamic net vibration deviation from 1G standard gravity
-    mpuVibration = Math.max(0, parseFloat(Math.abs(totalAccel - 9.80665).toFixed(3)));
-    
-    // Tilt calculations in degrees
-    const radToDeg = 180 / Math.PI;
-    pitch = parseFloat((Math.atan2(ax, Math.sqrt(ay * ay + az * az)) * radToDeg).toFixed(2));
-    roll = parseFloat((Math.atan2(ay, Math.sqrt(ax * ax + az * az)) * radToDeg).toFixed(2));
-  }
-
-  const packet = {
-    ...raw,
-    deviceId:  raw.deviceId  || raw.device_id,
-    lat:       raw.lat       ?? raw.gps?.latitude   ?? null,
-    lng:       raw.lng       ?? raw.gps?.longitude  ?? null,
-    speed:     raw.speed     ?? raw.gps?.speed_kmph ?? 0.0,
-    power:     raw.power     ?? (raw.engine_power !== null && raw.engine_power !== undefined ? raw.engine_power : true),
-    fuel:      raw.fuel      ?? raw.fuel_level_liters ?? null,
-    vibration: raw.vibration ?? mpuVibration ?? 0.0,
-    accelX:    ax,
-    accelY:    ay,
-    accelZ:    az,
-    totalAccel: parseFloat(totalAccel.toFixed(3)),
-    gForce,
-    pitch,
-    roll,
-    uptimeMs:  raw.uptime_ms ?? raw.uptimeMs ?? null,
-  };
-
+  const packet = normalizeTelemetryPacket(req.body || {});
   const { deviceId, lat, lng, speed, power, fuel, vibration } = packet;
 
-  // ── STEP 1: Validate packet & load context ────────────────────────────────
-  const validation = await telemetryValidator.validate(packet);
+  if (!deviceId || typeof deviceId !== 'string' || !deviceId.trim()) {
+    return res.status(400).json({ success: false, rejected: true, reason: 'Missing or invalid deviceId' });
+  }
+
+  // Always record valid-schema hardware packets into the local live store so the
+  // dashboard live panel updates immediately even when DB is offline or device is unregistered.
+  localTelemetryStore.recordPacket(packet);
+  console.log(`[Telemetry] Packet received | device=${deviceId} | gps=${packet.gpsFix ? `${lat},${lng}` : 'no-fix'} | speed=${speed} | vib=${vibration} | fuel=${packet.fuelSensor ? `${packet.fuelSensor.percent ?? '--'}% (${packet.fuelSensor.online ? 'online' : 'offline'})` : (fuel ?? '--')}`);
+
+  // ── STEP 1: Validate packet & load context against DB ─────────────────────
+  let validation;
+  try {
+    validation = await telemetryValidator.validate(packet);
+  } catch (dbErr) {
+    console.warn(`[Telemetry] DB unavailable (${dbErr.message}) — served via local live store`);
+    return res.json({ success: true, mode: 'local', message: 'Telemetry stored in local live store' });
+  }
 
   // ── STEP 2: Archive packet to telemetry_history (always) ─────────────────
   _storeTelemetryHistory(packet, validation).catch(e =>
@@ -85,8 +145,8 @@ const ingestTelemetry = async (req, res) => {
   );
 
   if (!validation.isValid) {
-    console.warn(`[Telemetry] Rejected | device=${deviceId} | reason=${validation.reason}`);
-    return res.json({ success: false, rejected: true, reason: validation.reason });
+    console.warn(`[Telemetry] DB pipeline skipped | device=${deviceId} | reason=${validation.reason}`);
+    return res.json({ success: true, mode: 'local', note: validation.reason });
   }
 
   const { device, vehicle, trip, settings, uid } = validation.context;
@@ -339,7 +399,8 @@ async function _generateAlerts({ uid, vehicle, trip, fuelResult, idleResult, saf
 // No auth required — public endpoint for dashboard widgets.
 // ═══════════════════════════════════════════════════════════════════════════════
 const getLiveDeviceData = async (req, res) => {
-  const deviceId = req.query.deviceId || 'DRV_ESP32_001';
+  const deviceId = req.query.deviceId || 'DRAV-001';
+  const localMeta = localTelemetryStore.getLatestMeta(deviceId);
 
   try {
     const vehicleRes = await pool.query(
@@ -385,6 +446,11 @@ const getLiveDeviceData = async (req, res) => {
     const stats    = statsRes.rows[0]    || {};
     const history  = historyRes.rows;
 
+    // If DB has no rows for this device (e.g. DRAV-001), serve local live store if present
+    if (!vehicle && !device && localMeta) {
+      return res.json(localTelemetryStore.getLiveData(deviceId));
+    }
+
     const uptimeMs = vehicle?.uptime_ms || history[0]?.uptime_ms || 0;
     const uptimeSec = Math.floor(uptimeMs / 1000);
     const uptimeHours = Math.floor(uptimeSec / 3600);
@@ -407,8 +473,12 @@ const getLiveDeviceData = async (req, res) => {
     return res.json({
       deviceId,
       connected: device?.connection_status === 'online',
-      lastPacketAt: device?.last_packet_at || null,
-      gpsFix: device?.gps_fix_status || 'fixed',
+      lastPacketAt: device?.last_packet_at || localMeta?.lastPacketAt || null,
+      gpsFix: device?.gps_fix_status || (localMeta?.gpsFix ? 'fixed' : 'no_fix'),
+      gpsFixBool: localMeta?.gpsFix ?? (vehicle?.lat != null && vehicle?.lng != null),
+      gpsSats: localMeta?.gpsSats ?? null,
+      vibrationMoving: localMeta?.vibrationMoving ?? (vib > 0.5),
+      fuelSensor: localMeta?.fuelSensor ?? null,
       uptimeMs,
       uptimeFormatted,
       stats: {
@@ -458,8 +528,8 @@ const getLiveDeviceData = async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error('[getLiveDeviceData] error:', err.message);
-    return res.status(500).json({ error: 'Failed to fetch live device data' });
+    console.warn('[getLiveDeviceData] DB unavailable, using local live store:', err.message);
+    return res.json(localTelemetryStore.getLiveData(deviceId));
   }
 };
 

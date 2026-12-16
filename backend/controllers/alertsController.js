@@ -5,6 +5,7 @@ const { pool } = require('../config/dbconfig');
 const { handleError } = require('../utils/responseHandler');
 const { logAuditEvent } = require('../utils/auditLogger');
 const alertLifecycleService = require('../services/alertLifecycleService');
+const localTelemetryStore = require('../services/localTelemetryStore');
 
 const getAlerts = async (req, res) => {
   const uid = req.user?.uid || 'default_user';
@@ -17,7 +18,8 @@ const getAlerts = async (req, res) => {
     const mapped = result.rows.map(mapAlertRow);
     res.json(mapped);
   } catch (err) {
-    handleError(res, 'Error fetching alerts', err);
+    console.warn('[alertsController] DB unavailable, using local alerts:', err.message);
+    res.json(localTelemetryStore.getLocalAlerts());
   }
 };
 

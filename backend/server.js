@@ -54,6 +54,9 @@ app.use('/web', express.static(path.join(__dirname, '../dravyantra_web_page')));
 app.use('/terms', (req, res) => res.sendFile(path.join(__dirname, '../dravyantra_web_page/terms.html')));
 app.use('/privacy', (req, res) => res.sendFile(path.join(__dirname, '../dravyantra_web_page/privacy.html')));
 app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'views', 'api-dashboard.html'));
+});
+app.get('/api', (req, res) => {
   res.json({
     service: 'DravYantra Backend API',
     status: 'online',

@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DravYantra - Backend API Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 24px 16px;
+        }
+
+        .container {
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+            max-width: 1180px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #1d4ed8 0%, #4f46e5 100%);
+            color: white;
+            padding: 32px 30px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .header h1 {
+            font-size: 2em;
+            margin-bottom: 4px;
+        }
+
+        .header p {
+            font-size: 1em;
+            opacity: 0.9;
+        }
+
+        .frontend-link {
+            display: inline-block;
+            background: #ffffff;
+            color: #1d4ed8;
+            text-decoration: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.95em;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+        }
+
+        .frontend-link:hover {
+            background: #eff6ff;
+        }
+
+        .content {
+            padding: 28px 30px;
+        }
+
+        .status {
+            background: #f0f9ff;
+            border-left: 4px solid #3b82f6;
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin-bottom: 24px;
+            font-size: 0.95em;
+        }
+
+        .status.success {
+            background: #f0fdf4;
+            border-left-color: #22c55e;
+        }
+
+        .status.error {
+            background: #fef2f2;
+            border-left-color: #ef4444;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 16px;
+            margin: 20px 0;
+        }
+
+        .card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .card h3 {
+            color: #4f46e5;
+            margin-bottom: 8px;
+            font-size: 0.8em;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .card .number {
+            font-size: 1.9em;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .card .sub {
+            margin-top: 4px;
+            font-size: 0.8em;
+            color: #64748b;
+        }
+
+        .section-title {
+            margin-top: 24px;
+            margin-bottom: 10px;
+            color: #0f172a;
+            font-size: 1.05em;
+            font-weight: 700;
+        }
+
+        .esp-panel {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 18px;
+            margin-bottom: 24px;
+        }
+
+        .esp-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.78em;
+            font-weight: 700;
+        }
+
+        .badge.online {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .badge.offline {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.95em;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-primary {
+            background: #4f46e5;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #4338ca;
+        }
+
+        .btn-secondary {
+            background: #e2e8f0;
+            color: #334155;
+        }
+
+        .btn-secondary:hover {
+            background: #cbd5e1;
+        }
+
+        .api-info {
+            background: #f1f5f9;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 24px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.88em;
+        }
+
+        .api-info h4 {
+            margin-bottom: 10px;
+            color: #1e293b;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        .endpoint {
+            background: white;
+            padding: 9px 12px;
+            margin: 6px 0;
+            border-left: 3px solid #4f46e5;
+            border-radius: 4px;
+        }
+
+        .endpoint .method {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            margin-right: 10px;
+            font-size: 0.8em;
+        }
+
+        .method.post { background: #3b82f6; color: white; }
+        .method.get { background: #22c55e; color: white; }
+        .method.delete { background: #ef4444; color: white; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>DravYantra Backend API</h1>
+                <p>IoT Telemetry Ingestion, Fleet Analytics &amp; Service Health</p>
+            </div>
+            <a class="frontend-link" href="https://dravyantra-frontend.onrender.com/#/dashboard" target="_blank" rel="noopener">
+                Open Fleet Frontend UI &rarr;
+            </a>
+        </div>
+
+        <div class="content">
+            <div class="status" id="status">
+                Checking backend API &amp; database mode...
+            </div>
+
+            <div class="grid">
+                <div class="card">
+                    <h3>Vehicles</h3>
+                    <div class="number" id="vehicle-count">-</div>
+                </div>
+                <div class="card">
+                    <h3>Drivers</h3>
+                    <div class="number" id="driver-count">-</div>
+                </div>
+                <div class="card">
+                    <h3>Trips</h3>
+                    <div class="number" id="trip-count">-</div>
+                </div>
+                <div class="card">
+                    <h3>Fuel Logs</h3>
+                    <div class="number" id="fuel-count">-</div>
+                </div>
+                <div class="card">
+                    <h3>Alerts</h3>
+                    <div class="number" id="alerts-count">-</div>
+                </div>
+            </div>
+
+            <div class="esp-panel">
+                <div class="esp-head">
+                    <div>
+                        <strong>ESP32 Live Telemetry (DRAV-001)</strong>
+                        <div style="font-size:0.85em;color:#64748b;" id="esp-meta">Polling every 5s...</div>
+                    </div>
+                    <span class="badge offline" id="esp-badge">OFFLINE</span>
+                </div>
+                <div class="grid" style="margin:0;">
+                    <div class="card">
+                        <h3>Fuel Level</h3>
+                        <div class="number" id="esp-fuel">--</div>
+                        <div class="sub" id="esp-fuel-sub">Waiting for BLE packet</div>
+                    </div>
+                    <div class="card">
+                        <h3>Fuel Consumed</h3>
+                        <div class="number" id="esp-consumed">--</div>
+                        <div class="sub" id="esp-spend">Spend: --</div>
+                    </div>
+                    <div class="card">
+                        <h3>Fuel Loss</h3>
+                        <div class="number" id="esp-loss">--</div>
+                        <div class="sub" id="esp-loss-sub">Idle + Speeding + Theft</div>
+                    </div>
+                    <div class="card">
+                        <h3>Avg Mileage</h3>
+                        <div class="number" id="esp-mileage">--</div>
+                        <div class="sub" id="esp-vib">Vib: --</div>
+                    </div>
+                    <div class="card">
+                        <h3>CO2 &amp; Carbon</h3>
+                        <div class="number" id="esp-co2">--</div>
+                        <div class="sub" id="esp-carbon">Carbon reduced: --</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="buttons">
+                <button class="btn-primary" onclick="refreshAll()">Refresh Status</button>
+                <button class="btn-secondary" onclick="window.open('/health', '_blank')">View /health JSON</button>
+                <button class="btn-secondary" onclick="window.open('/api/telemetry/live?deviceId=DRAV-001', '_blank')">View DRAV-001 JSON</button>
+            </div>
+
+            <div class="section-title">Recent Alerts</div>
+            <div id="alerts-list" style="max-height:200px; overflow:auto; background:#fff; padding:12px; border-radius:8px; border:1px solid #e2e8f0; color:#475569;">
+                Loading alerts...
+            </div>
+
+            <div class="api-info">
+                <h4>Available API Endpoints</h4>
+                <div class="endpoint"><span class="method get">GET</span> /health - Server health check</div>
+                <div class="endpoint"><span class="method post">POST</span> /api/telemetry - ESP32 hardware telemetry ingestion</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/telemetry/live?deviceId=DRAV-001 - Live ESP32 feed &amp; calculations</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/analytics/fleet?period=today - Fleet fuel, loss, mileage &amp; CO2 analytics</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/trips/summary?period=today - Trip fuel &amp; spend summary</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/analytics/savings-wallet?period=month - Verified savings &amp; carbon reduction</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/fuel_logs - Refill &amp; suspect fuel logs</div>
+                <div class="endpoint"><span class="method post">POST</span> /api/fuel_logs - Create fuel log (with anomaly detection)</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/vehicles - Fleet vehicles</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/drivers - Fleet drivers</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/trips - Active &amp; historical trips</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/alerts - Fuel, idle &amp; theft alerts</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(regs => {
+                regs.forEach(r => r.unregister());
+            }).catch(() => {});
+        }
+
+        async function fetchCount(url, elId) {
+            try {
+                const r = await fetch(url);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const d = await r.json();
+                const count = Array.isArray(d) ? d.length : (d.count ?? 0);
+                document.getElementById(elId).innerText = count;
+            } catch (e) {
+                document.getElementById(elId).innerText = '-';
+            }
+        }
+
+        async function testHealth() {
+            const status = document.getElementById('status');
+            try {
+                const r = await fetch('/health');
+                const data = await r.json();
+                if (r.ok && data.status === 'ok') {
+                    status.className = 'status success';
+                    status.innerHTML = '&#10003; <strong>Backend API Online</strong> &mdash; Server time: ' + data.timestamp + ' | Dedicated Frontend: <a href="https://dravyantra-frontend.onrender.com/#/dashboard" target="_blank" rel="noopener">dravyantra-frontend.onrender.com</a>';
+                } else {
+                    throw new Error('HTTP ' + r.status);
+                }
+            } catch (e) {
+                status.className = 'status error';
+                status.innerHTML = '&#10007; <strong>API Connection Failed:</strong> ' + e.message;
+            }
+        }
+
+        async function loadTelemetry() {
+            try {
+                const r = await fetch('/api/telemetry/live?deviceId=DRAV-001');
+                if (!r.ok) return;
+                const d = await r.json();
+                const badge = document.getElementById('esp-badge');
+                const online = d.connected === true;
+                badge.className = 'badge ' + (online ? 'online' : 'offline');
+                badge.innerText = online ? 'ONLINE' : 'OFFLINE';
+
+                const packets = d.stats?.totalPackets ?? 0;
+                const last = d.lastPacketAt ? new Date(d.lastPacketAt).toLocaleTimeString() : '--';
+                document.getElementById('esp-meta').innerText =
+                    'Uptime: ' + (d.uptimeFormatted || '--') + ' | Packets: ' + packets + ' | Last Packet: ' + last;
+
+                const a = d.analytics || {};
+                const fs = d.fuelSensor || {};
+                const pct = fs.percent ?? a.lastFuelPercent;
+                document.getElementById('esp-fuel').innerText = pct != null ? Number(pct).toFixed(1) + '%' : '--';
+                document.getElementById('esp-fuel-sub').innerText =
+                    (a.fuelLevelLiters != null ? Number(a.fuelLevelLiters).toFixed(1) + ' L' : '-- L') +
+                    (fs.batt != null || fs.batteryV != null ? ' | Batt: ' + (fs.batteryV ?? fs.batt) + 'V' : '');
+
+                document.getElementById('esp-consumed').innerText = Number(a.fuelConsumedL || 0).toFixed(2) + ' L';
+                document.getElementById('esp-spend').innerText = 'Spend: Rs ' + Number(a.fuelCostRupees || 0).toFixed(0);
+
+                document.getElementById('esp-loss').innerText = Number(a.totalLossLiters || 0).toFixed(2) + ' L';
+                document.getElementById('esp-loss-sub').innerText =
+                    'Loss: Rs ' + Number(a.totalLossRupees || 0).toFixed(0) + ' | Suspects: ' + (a.suspectLogCount || 0);
+
+                document.getElementById('esp-mileage').innerText = Number(a.avgMileageKmL || 0).toFixed(2) + ' km/L';
+                document.getElementById('esp-vib').innerText =
+                    'Vib: ' + Number(d.vehicle?.vibration || 0).toFixed(2) + ' m/s2 | GPS: ' + (d.gpsFixBool ? 'FIX' : 'No Fix');
+
+                document.getElementById('esp-co2').innerText = Number(a.co2EmittedKg || 0).toFixed(2) + ' kg';
+                document.getElementById('esp-carbon').innerText =
+                    'Avoided: ' + Number(a.co2AvoidedKg || 0).toFixed(2) + ' kg | C: ' + Number(a.carbonReducedKg || 0).toFixed(2) + ' kg';
+            } catch (e) {
+                console.error('loadTelemetry failed', e);
+            }
+        }
+
+        async function loadAlerts() {
+            try {
+                const res = await fetch('/api/alerts');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const list = await res.json();
+                const items = Array.isArray(list) ? list : (list.alerts || []);
+                document.getElementById('alerts-count').innerText = items.length;
+                document.getElementById('alerts-list').innerHTML = items.slice(0, 15).map(a =>
+                    '<div style="padding:8px 4px;border-bottom:1px solid #f1f5f9;">' +
+                    '<strong>' + (a.type || 'alert') + '</strong> &mdash; ' + (a.message || '') +
+                    '<span style="float:right;font-size:0.82em;color:#94a3b8;">' + (a.detectedAt || '') + '</span>' +
+                    '</div>'
+                ).join('') || '<div style="color:#94a3b8;">No alerts recorded yet.</div>';
+            } catch (e) {
+                document.getElementById('alerts-list').innerText = 'Unable to load alerts.';
+            }
+        }
+
+        function refreshAll() {
+            testHealth();
+            fetchCount('/api/vehicles', 'vehicle-count');
+            fetchCount('/api/drivers', 'driver-count');
+            fetchCount('/api/trips', 'trip-count');
+            fetchCount('/api/fuel_logs', 'fuel-count');
+            loadAlerts();
+            loadTelemetry();
+        }
+
+        window.addEventListener('load', () => {
+            refreshAll();
+            setInterval(loadTelemetry, 5000);
+        });
+    </script>
+</body>
+</html>

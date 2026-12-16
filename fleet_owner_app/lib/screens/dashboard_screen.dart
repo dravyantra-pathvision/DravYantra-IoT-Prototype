@@ -63,7 +63,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 children: [
                   Icon(LucideIcons.alertTriangle, color: AppTheme.danger, size: 24),
                   SizedBox(width: 8),
-                  Text('Complete Profile Setup', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textPrimary)),
+                  Expanded(
+                    child: Text(
+                      'Complete Profile Setup',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textPrimary),
+                    ),
+                  ),
                 ],
               ),
               content: Text(
@@ -383,7 +388,7 @@ class _KpiGrid extends StatelessWidget {
 
     final double screenWidth = MediaQuery.of(context).size.width;
     final int crossCount = screenWidth > 1200 ? 3 : (screenWidth > 750 ? 2 : 1);
-    final double aspect = screenWidth > 1200 ? 2.2 : (screenWidth > 600 ? 2.0 : (screenWidth < 400 ? 2.4 : 2.15));
+    final double aspect = screenWidth > 1200 ? 2.2 : (screenWidth > 750 ? 2.0 : (screenWidth < 400 ? 2.25 : 2.15));
 
     return GridView.count(
       crossAxisCount: crossCount,
@@ -593,7 +598,7 @@ class _KpiGrid extends StatelessWidget {
           ],
         ),
         content: SizedBox(
-          width: 480,
+          width: (MediaQuery.of(context).size.width * 0.9).clamp(260.0, 480.0),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -702,11 +707,13 @@ class _KpiGrid extends StatelessWidget {
           children: [
             Icon(LucideIcons.trendingDown, color: AppTheme.danger, size: 22),
             SizedBox(width: 8),
-            Text('Vehicle Fuel Loss Breakdown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            Expanded(
+              child: Text('Vehicle Fuel Loss Breakdown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            ),
           ],
         ),
         content: SizedBox(
-          width: 520,
+          width: (MediaQuery.of(context).size.width * 0.9).clamp(260.0, 520.0),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -849,9 +856,15 @@ class _ActiveAlertsPanel extends StatelessWidget {
                     child: const Icon(LucideIcons.alertTriangle, color: AppTheme.danger, size: 16),
                   ),
                   const SizedBox(width: 8),
-                  const Text('Active Alerts', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(width: 8),
-                  if (alerts.isNotEmpty)
+                  const Flexible(
+                    child: Text(
+                      'Active Alerts',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (alerts.isNotEmpty) ...[
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
@@ -863,6 +876,7 @@ class _ActiveAlertsPanel extends StatelessWidget {
                         style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.danger),
                       ),
                     ),
+                  ],
                   const Spacer(),
                   const Text('View All', style: TextStyle(fontSize: 12, color: AppTheme.primaryBlue, fontWeight: FontWeight.bold)),
                   const SizedBox(width: 2),
@@ -937,9 +951,12 @@ class _ActiveAlertsPanel extends StatelessWidget {
                                     ),
                                     if (a.driver.isNotEmpty && a.driver != 'local') ...[
                                       const SizedBox(width: 6),
-                                      Text(
-                                        '(${a.driver})',
-                                        style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
+                                      Flexible(
+                                        child: Text(
+                                          '(${a.driver})',
+                                          style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
                                     ],
                                   ],
@@ -1030,11 +1047,14 @@ class _DriverLeaderboardState extends State<_DriverLeaderboard> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  _showBottomDrivers ? 'Drivers Needing Coaching' : 'Top Performing Drivers',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                Expanded(
+                  child: Text(
+                    _showBottomDrivers ? 'Drivers Needing Coaching' : 'Top Performing Drivers',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 InkWell(
                   onTap: () {
                     setState(() {
@@ -1148,9 +1168,12 @@ class _DriverLeaderboardState extends State<_DriverLeaderboard> {
                                 children: [
                                   Row(
                                     children: [
-                                      Text(
-                                        d.name,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textPrimary),
+                                      Flexible(
+                                        child: Text(
+                                          d.name,
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textPrimary),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
                                       if (d.vehicle.isNotEmpty) ...[
                                         const SizedBox(width: 6),
@@ -1311,8 +1334,13 @@ class _CompliancePanel extends StatelessWidget {
                     child: const Icon(LucideIcons.fileText, color: AppTheme.primaryBlue, size: 16),
                   ),
                   const SizedBox(width: 8),
-                  const Text('Compliance Overview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const Spacer(),
+                  const Expanded(
+                    child: Text(
+                      'Compliance Overview',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   const Text('Manage', style: TextStyle(fontSize: 12, color: AppTheme.primaryBlue, fontWeight: FontWeight.bold)),
                   const SizedBox(width: 2),
                   const Icon(LucideIcons.chevronRight, size: 14, color: AppTheme.primaryBlue),
@@ -1502,32 +1530,41 @@ class _LiveFleetCard extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryBlue.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(LucideIcons.truck, color: AppTheme.primaryBlue, size: 16),
-                ),
-                const SizedBox(width: 8),
-                const Text('Live Vehicle Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryBlue.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '$runningCount/${vehicles.length} Active',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
-                  ),
-                ),
-                const Spacer(),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryBlue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(LucideIcons.truck, color: AppTheme.primaryBlue, size: 16),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('Live Vehicle Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryBlue.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$runningCount/${vehicles.length} Active',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
                       width: 8,

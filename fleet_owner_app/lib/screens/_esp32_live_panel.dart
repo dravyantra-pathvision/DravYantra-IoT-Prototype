@@ -144,316 +144,419 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: _connected ? AppTheme.success.withOpacity(0.35) : Colors.grey.shade200,
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
+    return LayoutBuilder(
+      builder: (context, panelConstraints) {
+        final panelWidth = panelConstraints.maxWidth;
+        final isMobile = panelWidth < 600;
+        final isCompactBar = panelWidth < 520;
+
+        final headerIcon = Container(
+          padding: EdgeInsets.all(isMobile ? 9 : 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(12),
           ),
-        ],
-      ),
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── HEADER ────────────────────────────────────────────────────────
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.memory_rounded, color: Colors.cyanAccent, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Text(
-                          'ESP32 Live Hardware Feed',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textPrimary,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0F172A),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'LIVE SENSORS',
-                            style: TextStyle(color: Colors.cyanAccent, fontSize: 9, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _deviceId == 'DRAV-001'
-                          ? 'Node: $_deviceId  •  Hardware: ESP32 + GPS + ADXL345 + BLE Fuel'
-                          : 'Node: $_deviceId  •  Vehicle: KA 33 ESP 001  •  Hardware: ESP32 + NEO-6M GPS + MPU6050',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                margin: const EdgeInsets.only(right: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _deviceId,
-                    isDense: true,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
-                    items: _availableDevices
-                        .map((id) => DropdownMenuItem(value: id, child: Text(id)))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val == null || val == _deviceId) return;
-                      setState(() {
-                        _deviceId = val;
-                        _loading = true;
-                        _fuelSensor = null;
-                      });
-                      _fetchData();
-                    },
+          child: Icon(Icons.memory_rounded, color: Colors.cyanAccent, size: isMobile ? 20 : 22),
+        );
+
+        final titleBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'ESP32 Live Hardware Feed',
+                  style: TextStyle(
+                    fontSize: isMobile ? 15.5 : 17,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPrimary,
+                    letterSpacing: -0.3,
                   ),
                 ),
-              ),
-              // Connection status pill
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color: (_connected ? AppTheme.success : Colors.grey.shade400).withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: _connected ? AppTheme.success : Colors.grey.shade400,
-                    width: 1.2,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    'LIVE SENSORS',
+                    style: TextStyle(color: Colors.cyanAccent, fontSize: 9, fontWeight: FontWeight.bold),
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: _connected ? AppTheme.success : Colors.grey.shade400,
-                        shape: BoxShape.circle,
-                        boxShadow: _connected
-                            ? [BoxShadow(color: AppTheme.success.withOpacity(0.6), blurRadius: 6, spreadRadius: 1)]
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _connected ? 'ONLINE (5s POLL)' : 'OFFLINE',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: _connected ? AppTheme.success : Colors.grey.shade600,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _deviceId == 'DRAV-001'
+                  ? 'Node: $_deviceId  •  Hardware: ESP32 + GPS + ADXL345 + BLE Fuel'
+                  : 'Node: $_deviceId  •  Vehicle: KA 33 ESP 001  •  Hardware: ESP32 + NEO-6M GPS + MPU6050',
+              style: TextStyle(fontSize: isMobile ? 11.5 : 12, color: AppTheme.textSecondary),
+            ),
+          ],
+        );
+
+        final deviceDropdown = Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.grey.shade300),
           ),
-
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.timer_outlined, size: 13, color: AppTheme.textSecondary),
-              const SizedBox(width: 5),
-              Text(
-                'ESP32 Uptime: $_uptime  •  Processed: $_totalPackets packets  •  Last Packet: ${_formatTime(_lastPacket)}',
-                style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // ── KINEMATICS & SENSOR CALCULATIONS ─────────────────────────────
-          if (_loading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 28),
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            )
-          else ...[
-            LayoutBuilder(
-              builder: (ctx, constraints) {
-                final isDesktop = constraints.maxWidth > 900;
-                final tiles = [
-                  // 1. GPS Location Tile
-                  _HardwareCard(
-                    icon: Icons.my_location_rounded,
-                    iconColor: const Color(0xFF2563EB),
-                    title: 'GPS POSITION (NEO-6M)',
-                    badge: _gpsFix
-                        ? 'FIX (${_gpsSats ?? '--'} SATS)'
-                        : 'NO FIX (${_gpsSats ?? 0} SATS)',
-                    badgeColor: _gpsFix ? const Color(0xFF2563EB) : const Color(0xFFD97706),
-                    primaryValue: _lat != null ? '${_lat!.toStringAsFixed(6)}° N' : (_connected ? 'Waiting for fix' : '--'),
-                    subValue: _lng != null ? '${_lng!.toStringAsFixed(6)}° E' : 'Sats: ${_gpsSats ?? 0}',
-                    metricLabel: 'Geo Coordinates',
-                    footerText: 'Distance Traveled: ${_totalDistanceKm.toStringAsFixed(3)} km',
-                  ),
-
-                  // 2. Speed & Motion Dynamics
-                  _HardwareCard(
-                    icon: Icons.speed_rounded,
-                    iconColor: const Color(0xFF059669),
-                    title: 'SPEED & MOTION',
-                    badge: _motionStatus.toUpperCase(),
-                    badgeColor: (_speed != null && _speed! > 0.5) || _vibrationMoving
-                        ? AppTheme.success
-                        : AppTheme.textSecondary,
-                    primaryValue: _speed != null ? '${_speed!.toStringAsFixed(1)} km/h' : '0.0 km/h',
-                    subValue: 'Status: ${_status.toUpperCase()}',
-                    metricLabel: 'GPS Ground Speed',
-                    footerText: 'Max Speed: ${_maxSpeed.toStringAsFixed(1)} km/h  •  Avg: ${_avgSpeed.toStringAsFixed(1)} km/h',
-                  ),
-
-                  // 3. Dynamic Vibration (ADXL345 / MPU6050)
-                  _HardwareCard(
-                    icon: Icons.vibration_rounded,
-                    iconColor: _vibration != null && _vibration! > 1.5 ? AppTheme.danger : const Color(0xFFD97706),
-                    title: _deviceId == 'DRAV-001' ? 'VIBRATION (ADXL345)' : 'VIBRATION CALCULATION',
-                    badge: _deviceId == 'DRAV-001'
-                        ? (_vibrationMoving ? 'MOVING' : 'STILL')
-                        : _roadQuality.toUpperCase(),
-                    badgeColor: (_vibration != null && _vibration! > 1.5) || _vibrationMoving
-                        ? const Color(0xFFD97706)
-                        : AppTheme.textSecondary,
-                    primaryValue: _vibration != null ? '${_vibration!.toStringAsFixed(2)} m/s²' : '--',
-                    subValue: _deviceId == 'DRAV-001'
-                        ? 'Road: $_roadQuality'
-                        : 'Formula: ||a| - 9.80665|',
-                    metricLabel: 'Dynamic Net Shock',
-                    sparkline: _vibHistory,
-                    footerText: 'Avg Shock: ${_avgVibration.toStringAsFixed(3)} m/s²',
-                  ),
-
-                  // 4. BLE Fuel Sensor (or Legacy Tri-Axis IMU)
-                  if (_fuelSensor != null || _deviceId == 'DRAV-001')
-                    _buildFuelCard()
-                  else
-                    _HardwareCard(
-                      icon: Icons.explore_rounded,
-                      iconColor: const Color(0xFF7C3AED),
-                      title: 'TRI-AXIS ACCELEROMETER',
-                      badge: _gForce != null ? '${_gForce!.toStringAsFixed(2)} G' : '1.00 G',
-                      badgeColor: const Color(0xFF7C3AED),
-                      primaryValue: _totalAccel != null ? '${_totalAccel!.toStringAsFixed(2)} m/s²' : '9.81 m/s²',
-                      subValue: 'Pitch: ${_pitch?.toStringAsFixed(1) ?? "0.0"}°  •  Roll: ${_roll?.toStringAsFixed(1) ?? "0.0"}°',
-                      metricLabel: 'Magnitude: √(ax²+ay²+az²)',
-                      footerText: 'ax: ${_accelX?.toStringAsFixed(2) ?? "--"}  |  ay: ${_accelY?.toStringAsFixed(2) ?? "--"}  |  az: ${_accelZ?.toStringAsFixed(2) ?? "--"}',
-                    ),
-                ];
-
-                if (isDesktop) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (int i = 0; i < tiles.length; i++) ...[
-                        Expanded(child: tiles[i]),
-                        if (i < tiles.length - 1) const SizedBox(width: 14),
-                      ],
-                    ],
-                  );
-                } else {
-                  return Column(
-                    children: [
-                      for (int i = 0; i < tiles.length; i++) ...[
-                        tiles[i],
-                        if (i < tiles.length - 1) const SizedBox(height: 12),
-                      ],
-                    ],
-                  );
-                }
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _deviceId,
+              isDense: true,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+              items: _availableDevices
+                  .map((id) => DropdownMenuItem(value: id, child: Text(id)))
+                  .toList(),
+              onChanged: (val) {
+                if (val == null || val == _deviceId) return;
+                setState(() {
+                  _deviceId = val;
+                  _loading = true;
+                  _fuelSensor = null;
+                });
+                _fetchData();
               },
             ),
+          ),
+        );
 
-            const SizedBox(height: 16),
-
-            // ── BACKEND FUEL, LOSS, MILEAGE & CARBON ANALYTICS ─────────────
-            _buildAnalyticsStrip(context),
-
-            const SizedBox(height: 16),
-
-            // ── BOTTOM ACTION BAR ──────────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
+        final statusPill = AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: (_connected ? AppTheme.success : Colors.grey.shade400).withOpacity(0.12),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: _connected ? AppTheme.success : Colors.grey.shade400,
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: _connected ? AppTheme.success : Colors.grey.shade400,
+                  shape: BoxShape.circle,
+                  boxShadow: _connected
+                      ? [BoxShadow(color: AppTheme.success.withOpacity(0.6), blurRadius: 6, spreadRadius: 1)]
+                      : null,
+                ),
               ),
-              child: Row(
+              const SizedBox(width: 8),
+              Text(
+                _connected ? 'ONLINE (5s POLL)' : 'OFFLINE',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: _connected ? AppTheme.success : Colors.grey.shade600,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ],
+          ),
+        );
+
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: _connected ? AppTheme.success.withOpacity(0.35) : Colors.grey.shade200,
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: EdgeInsets.all(isMobile ? 14 : 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── HEADER ────────────────────────────────────────────────────
+              if (isMobile) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    headerIcon,
+                    const SizedBox(width: 12),
+                    Expanded(child: titleBlock),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    deviceDropdown,
+                    statusPill,
+                  ],
+                ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    headerIcon,
+                    const SizedBox(width: 14),
+                    Expanded(child: titleBlock),
+                    const SizedBox(width: 12),
+                    deviceDropdown,
+                    const SizedBox(width: 10),
+                    statusPill,
+                  ],
+                ),
+
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.pin_drop_rounded, size: 18, color: AppTheme.danger),
-                  const SizedBox(width: 8),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(Icons.timer_outlined, size: 13, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      _lat != null && _lng != null
-                          ? 'Live Pin: ${_lat!.toStringAsFixed(6)}, ${_lng!.toStringAsFixed(6)}'
-                          : 'Live Pin: Waiting for GPS fix from $_deviceId...',
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
-                      ),
+                      'ESP32 Uptime: $_uptime  •  Processed: $_totalPackets packets  •  Last Packet: ${_formatTime(_lastPacket)}',
+                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
-                    onPressed: () => context.go('/live-tracking'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryBlue,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      elevation: 0,
-                    ),
-                    icon: const Icon(Icons.map_rounded, size: 15),
-                    label: const Text('View On Live Map', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
-            ),
-          ],
-        ],
-      ),
+
+              const SizedBox(height: 18),
+
+              // ── KINEMATICS & SENSOR CALCULATIONS ──────────────────────────
+              if (_loading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  ),
+                )
+              else ...[
+                LayoutBuilder(
+                  builder: (ctx, constraints) {
+                    final isDesktop = constraints.maxWidth > 900;
+                    final isTablet = constraints.maxWidth >= 560 && constraints.maxWidth <= 900;
+                    final tiles = [
+                      // 1. GPS Location Tile
+                      _HardwareCard(
+                        icon: Icons.my_location_rounded,
+                        iconColor: const Color(0xFF2563EB),
+                        title: 'GPS POSITION (NEO-6M)',
+                        badge: _gpsFix
+                            ? 'FIX (${_gpsSats ?? '--'} SATS)'
+                            : 'NO FIX (${_gpsSats ?? 0} SATS)',
+                        badgeColor: _gpsFix ? const Color(0xFF2563EB) : const Color(0xFFD97706),
+                        primaryValue: _lat != null ? '${_lat!.toStringAsFixed(6)}° N' : (_connected ? 'Waiting for fix' : '--'),
+                        subValue: _lng != null ? '${_lng!.toStringAsFixed(6)}° E' : 'Sats: ${_gpsSats ?? 0}',
+                        metricLabel: 'Geo Coordinates',
+                        footerText: 'Distance Traveled: ${_totalDistanceKm.toStringAsFixed(3)} km',
+                      ),
+
+                      // 2. Speed & Motion Dynamics
+                      _HardwareCard(
+                        icon: Icons.speed_rounded,
+                        iconColor: const Color(0xFF059669),
+                        title: 'SPEED & MOTION',
+                        badge: _motionStatus.toUpperCase(),
+                        badgeColor: (_speed != null && _speed! > 0.5) || _vibrationMoving
+                            ? AppTheme.success
+                            : AppTheme.textSecondary,
+                        primaryValue: _speed != null ? '${_speed!.toStringAsFixed(1)} km/h' : '0.0 km/h',
+                        subValue: 'Status: ${_status.toUpperCase()}',
+                        metricLabel: 'GPS Ground Speed',
+                        footerText: 'Max Speed: ${_maxSpeed.toStringAsFixed(1)} km/h  •  Avg: ${_avgSpeed.toStringAsFixed(1)} km/h',
+                      ),
+
+                      // 3. Dynamic Vibration (ADXL345 / MPU6050)
+                      _HardwareCard(
+                        icon: Icons.vibration_rounded,
+                        iconColor: _vibration != null && _vibration! > 1.5 ? AppTheme.danger : const Color(0xFFD97706),
+                        title: _deviceId == 'DRAV-001' ? 'VIBRATION (ADXL345)' : 'VIBRATION CALCULATION',
+                        badge: _deviceId == 'DRAV-001'
+                            ? (_vibrationMoving ? 'MOVING' : 'STILL')
+                            : _roadQuality.toUpperCase(),
+                        badgeColor: (_vibration != null && _vibration! > 1.5) || _vibrationMoving
+                            ? const Color(0xFFD97706)
+                            : AppTheme.textSecondary,
+                        primaryValue: _vibration != null ? '${_vibration!.toStringAsFixed(2)} m/s²' : '--',
+                        subValue: _deviceId == 'DRAV-001'
+                            ? 'Road: $_roadQuality'
+                            : 'Formula: ||a| - 9.80665|',
+                        metricLabel: 'Dynamic Net Shock',
+                        sparkline: _vibHistory,
+                        footerText: 'Avg Shock: ${_avgVibration.toStringAsFixed(3)} m/s²',
+                      ),
+
+                      // 4. BLE Fuel Sensor (or Legacy Tri-Axis IMU)
+                      if (_fuelSensor != null || _deviceId == 'DRAV-001')
+                        _buildFuelCard()
+                      else
+                        _HardwareCard(
+                          icon: Icons.explore_rounded,
+                          iconColor: const Color(0xFF7C3AED),
+                          title: 'TRI-AXIS ACCELEROMETER',
+                          badge: _gForce != null ? '${_gForce!.toStringAsFixed(2)} G' : '1.00 G',
+                          badgeColor: const Color(0xFF7C3AED),
+                          primaryValue: _totalAccel != null ? '${_totalAccel!.toStringAsFixed(2)} m/s²' : '9.81 m/s²',
+                          subValue: 'Pitch: ${_pitch?.toStringAsFixed(1) ?? "0.0"}°  •  Roll: ${_roll?.toStringAsFixed(1) ?? "0.0"}°',
+                          metricLabel: 'Magnitude: √(ax²+ay²+az²)',
+                          footerText: 'ax: ${_accelX?.toStringAsFixed(2) ?? "--"}  |  ay: ${_accelY?.toStringAsFixed(2) ?? "--"}  |  az: ${_accelZ?.toStringAsFixed(2) ?? "--"}',
+                        ),
+                    ];
+
+                    if (isDesktop) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (int i = 0; i < tiles.length; i++) ...[
+                            Expanded(child: tiles[i]),
+                            if (i < tiles.length - 1) const SizedBox(width: 14),
+                          ],
+                        ],
+                      );
+                    } else if (isTablet) {
+                      return Column(
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: tiles[0]),
+                              const SizedBox(width: 12),
+                              Expanded(child: tiles[1]),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: tiles[2]),
+                              const SizedBox(width: 12),
+                              Expanded(child: tiles[3]),
+                            ],
+                          ),
+                        ],
+                      );
+                    } else {
+                      return Column(
+                        children: [
+                          for (int i = 0; i < tiles.length; i++) ...[
+                            tiles[i],
+                            if (i < tiles.length - 1) const SizedBox(height: 12),
+                          ],
+                        ],
+                      );
+                    }
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                // ── BACKEND FUEL, LOSS, MILEAGE & CARBON ANALYTICS ─────────
+                _buildAnalyticsStrip(context),
+
+                const SizedBox(height: 16),
+
+                // ── BOTTOM ACTION BAR ──────────────────────────────────────
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: isCompactBar ? 12 : 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: isCompactBar
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.pin_drop_rounded, size: 18, color: AppTheme.danger),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _lat != null && _lng != null
+                                        ? 'Live Pin: ${_lat!.toStringAsFixed(6)}, ${_lng!.toStringAsFixed(6)}'
+                                        : 'Live Pin: Waiting for GPS fix from $_deviceId...',
+                                    style: const TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              onPressed: () => context.go('/live-tracking'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryBlue,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                elevation: 0,
+                              ),
+                              icon: const Icon(Icons.map_rounded, size: 15),
+                              label: const Text('View On Live Map', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            const Icon(Icons.pin_drop_rounded, size: 18, color: AppTheme.danger),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _lat != null && _lng != null
+                                    ? 'Live Pin: ${_lat!.toStringAsFixed(6)}, ${_lng!.toStringAsFixed(6)}'
+                                    : 'Live Pin: Waiting for GPS fix from $_deviceId...',
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            ElevatedButton.icon(
+                              onPressed: () => context.go('/live-tracking'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryBlue,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                elevation: 0,
+                              ),
+                              icon: const Icon(Icons.map_rounded, size: 15),
+                              label: const Text('View On Live Map', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -492,47 +595,66 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _MiniCalcChip(
-                label: 'Fuel Level',
-                value: '${fuelLevelL.toStringAsFixed(1)} / ${tankCapL.toStringAsFixed(0)} L',
-                color: const Color(0xFF0891B2),
-                onTap: () => context.go('/fuel'),
-              ),
-              _MiniCalcChip(
-                label: 'Consumed / Spend',
-                value: '${consumedL.toStringAsFixed(2)} L • ₹${totalSpend.toStringAsFixed(0)}',
-                color: AppTheme.primaryBlue,
-                onTap: () => context.go('/fuel-consumed'),
-              ),
-              _MiniCalcChip(
-                label: 'Fuel Loss',
-                value: '${lossL.toStringAsFixed(2)} L • ₹${lossRs.toStringAsFixed(0)}',
-                color: AppTheme.danger,
-                onTap: () => context.go('/fuel-loss'),
-              ),
-              _MiniCalcChip(
-                label: 'Avg Mileage',
-                value: '${avgMil.toStringAsFixed(2)} km/L',
-                color: Colors.deepPurple,
-                onTap: () => context.go('/fuel'),
-              ),
-              _MiniCalcChip(
-                label: 'CO₂ & Carbon',
-                value: '${co2Emitted.toStringAsFixed(2)} kg CO₂ • ${co2Avoided.toStringAsFixed(2)} kg saved (${carbonReduced.toStringAsFixed(2)} kg C)',
-                color: AppTheme.success,
-                onTap: () => context.go('/carbon-analytics'),
-              ),
-              _MiniCalcChip(
-                label: 'Suspect Logs',
-                value: '$suspectCount flagged',
-                color: suspectCount > 0 ? AppTheme.danger : AppTheme.textSecondary,
-                onTap: () => context.go('/fuel'),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final maxW = constraints.maxWidth;
+              final isNarrow = maxW < 520;
+              final halfW = isNarrow ? ((maxW - 10) / 2).clamp(120.0, maxW) : null;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _MiniCalcChip(
+                    label: 'Fuel Level',
+                    value: '${fuelLevelL.toStringAsFixed(1)} / ${tankCapL.toStringAsFixed(0)} L',
+                    color: const Color(0xFF0891B2),
+                    minWidth: halfW,
+                    maxWidth: maxW,
+                    onTap: () => context.go('/fuel'),
+                  ),
+                  _MiniCalcChip(
+                    label: 'Consumed / Spend',
+                    value: '${consumedL.toStringAsFixed(2)} L • ₹${totalSpend.toStringAsFixed(0)}',
+                    color: AppTheme.primaryBlue,
+                    minWidth: halfW,
+                    maxWidth: maxW,
+                    onTap: () => context.go('/fuel-consumed'),
+                  ),
+                  _MiniCalcChip(
+                    label: 'Fuel Loss',
+                    value: '${lossL.toStringAsFixed(2)} L • ₹${lossRs.toStringAsFixed(0)}',
+                    color: AppTheme.danger,
+                    minWidth: halfW,
+                    maxWidth: maxW,
+                    onTap: () => context.go('/fuel-loss'),
+                  ),
+                  _MiniCalcChip(
+                    label: 'Avg Mileage',
+                    value: '${avgMil.toStringAsFixed(2)} km/L',
+                    color: Colors.deepPurple,
+                    minWidth: halfW,
+                    maxWidth: maxW,
+                    onTap: () => context.go('/fuel'),
+                  ),
+                  _MiniCalcChip(
+                    label: 'CO₂ & Carbon',
+                    value: '${co2Emitted.toStringAsFixed(2)} kg CO₂ • ${co2Avoided.toStringAsFixed(2)} kg saved (${carbonReduced.toStringAsFixed(2)} kg C)',
+                    color: AppTheme.success,
+                    minWidth: isNarrow ? maxW : null,
+                    maxWidth: maxW,
+                    onTap: () => context.go('/carbon-analytics'),
+                  ),
+                  _MiniCalcChip(
+                    label: 'Suspect Logs',
+                    value: '$suspectCount flagged',
+                    color: suspectCount > 0 ? AppTheme.danger : AppTheme.textSecondary,
+                    minWidth: isNarrow ? maxW : null,
+                    maxWidth: maxW,
+                    onTap: () => context.go('/fuel'),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -574,12 +696,16 @@ class _MiniCalcChip extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
+  final double? minWidth;
+  final double? maxWidth;
   final VoidCallback? onTap;
 
   const _MiniCalcChip({
     required this.label,
     required this.value,
     required this.color,
+    this.minWidth,
+    this.maxWidth,
     this.onTap,
   });
 
@@ -588,27 +714,33 @@ class _MiniCalcChip extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.25)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: minWidth ?? 0,
+          maxWidth: maxWidth ?? double.infinity,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.bold),
-            ),
-          ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: color.withOpacity(0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
         ),
       ),
     );

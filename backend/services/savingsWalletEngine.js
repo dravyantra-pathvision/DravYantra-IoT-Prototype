@@ -4,6 +4,7 @@
 
 'use strict';
 const { pool } = require('../config/dbconfig');
+const fuelPriceService = require('./fuelPrice');
 
 /**
  * Compute start/end timestamps for a named period.
@@ -145,11 +146,12 @@ async function getSavingsWallet(uid, period = 'month', fromDate = null, toDate =
     dateFilter += ` AND (created_at < $2 OR date <= $3)`;
   }
 
+  const liveDieselPrice = await fuelPriceService.priceFor('diesel');
   const fuelPriceRes = await pool.query(
     `SELECT fuel_price_per_liter FROM fleet_settings WHERE uid = $1 LIMIT 1`,
     [uid]
   );
-  const defaultFuelPrice = fuelPriceRes.rows.length > 0 ? Number(fuelPriceRes.rows[0].fuel_price_per_liter || 95) : 95.0;
+  const defaultFuelPrice = fuelPriceRes.rows.length > 0 ? Number(fuelPriceRes.rows[0].fuel_price_per_liter || liveDieselPrice) : liveDieselPrice;
 
   // Fetch all vehicles and baselines
   const vBaselinesRes = await pool.query(

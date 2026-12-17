@@ -320,6 +320,7 @@
                 <button class="btn-primary" onclick="refreshAll()">Refresh Status</button>
                 <button class="btn-secondary" onclick="window.open('/health', '_blank')">View /health JSON</button>
                 <button class="btn-secondary" onclick="window.open('/api/telemetry/live?deviceId=DRAV-001', '_blank')">View DRAV-001 JSON</button>
+                <button class="btn-secondary" onclick="window.open('/api/fuel-price', '_blank')">View Live Fuel Price</button>
             </div>
 
             <div class="section-title">Recent Alerts</div>
@@ -336,6 +337,7 @@
                 <div class="endpoint"><span class="method get">GET</span> /api/trips/summary?period=today - Trip fuel &amp; spend summary</div>
                 <div class="endpoint"><span class="method get">GET</span> /api/analytics/savings-wallet?period=month - Verified savings &amp; carbon reduction</div>
                 <div class="endpoint"><span class="method get">GET</span> /api/fuel_logs - Refill &amp; suspect fuel logs</div>
+                <div class="endpoint"><span class="method get">GET</span> /api/fuel-price - Live Bengaluru Petrol &amp; Diesel prices (OpenFuel)</div>
                 <div class="endpoint"><span class="method post">POST</span> /api/fuel_logs - Create fuel log (with anomaly detection)</div>
                 <div class="endpoint"><span class="method get">GET</span> /api/vehicles - Fleet vehicles</div>
                 <div class="endpoint"><span class="method get">GET</span> /api/drivers - Fleet drivers</div>
@@ -367,11 +369,16 @@
         async function testHealth() {
             const status = document.getElementById('status');
             try {
-                const r = await fetch('/health');
+                const [r, fpRes] = await Promise.all([
+                    fetch('/health'),
+                    fetch('/api/fuel-price').catch(() => null),
+                ]);
                 const data = await r.json();
+                const fp = (fpRes && fpRes.ok) ? await fpRes.json() : null;
+                const fpText = fp ? (' | Bengaluru Live (' + fp.source + '): Diesel Rs ' + Number(fp.diesel).toFixed(2) + '/L, Petrol Rs ' + Number(fp.petrol).toFixed(2) + '/L') : '';
                 if (r.ok && data.status === 'ok') {
                     status.className = 'status success';
-                    status.innerHTML = '&#10003; <strong>Backend API Online</strong> &mdash; Server time: ' + data.timestamp + ' | Dedicated Frontend: <a href="https://dravyantra-frontend.onrender.com/#/dashboard" target="_blank" rel="noopener">dravyantra-frontend.onrender.com</a>';
+                    status.innerHTML = '&#10003; <strong>Backend API Online</strong> &mdash; Server time: ' + data.timestamp + fpText + ' | Dedicated Frontend: <a href="https://dravyantra-frontend.onrender.com/#/dashboard" target="_blank" rel="noopener">dravyantra-frontend.onrender.com</a>';
                 } else {
                     throw new Error('HTTP ' + r.status);
                 }
@@ -405,7 +412,7 @@
                     (fs.batt != null || fs.batteryV != null ? ' | Batt: ' + (fs.batteryV ?? fs.batt) + 'V' : '');
 
                 document.getElementById('esp-consumed').innerText = Number(a.fuelConsumedL || 0).toFixed(2) + ' L';
-                document.getElementById('esp-spend').innerText = 'Spend: Rs ' + Number(a.fuelCostRupees || 0).toFixed(0);
+                document.getElementById('esp-spend').innerText = 'Spend: Rs ' + Number(a.fuelCostRupees || 0).toFixed(0) + (a.fuelPricePerLiter ? ' (@ Rs ' + Number(a.fuelPricePerLiter).toFixed(2) + '/L)' : '');
 
                 document.getElementById('esp-loss').innerText = Number(a.totalLossLiters || 0).toFixed(2) + ' L';
                 document.getElementById('esp-loss-sub').innerText =

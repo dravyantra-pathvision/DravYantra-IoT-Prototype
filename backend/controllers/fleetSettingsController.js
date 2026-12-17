@@ -4,9 +4,11 @@ const { pool } = require('../config/dbconfig');
 const { handleError } = require('../utils/responseHandler');
 const { logAuditEvent } = require('../utils/auditLogger');
 const fleetSettingsStore = require('../services/fleetSettingsStore');
+const fuelPriceService = require('../services/fuelPrice');
 
 const getFleetSettings = async (req, res) => {
   const uid = req.user?.uid || 'default_user';
+  const liveDieselPrice = await fuelPriceService.priceFor('diesel');
   try {
     const result = await pool.query(
       `SELECT * FROM fleet_settings WHERE uid = $1`, [uid]
@@ -19,6 +21,7 @@ const getFleetSettings = async (req, res) => {
         idleLimit: 15,
         fastagThreshold: 500,
         mileageThreshold: 4.0,
+        fuelPricePerLiter: liveDieselPrice,
         whatsappEnabled: true,
         smsEnabled: false,
         pushEnabled: true,
@@ -40,7 +43,7 @@ const getFleetSettings = async (req, res) => {
       emailEnabled:      row.email_enabled,
       perTypeToggles:    row.per_type_toggles,
       // Analytics engine thresholds (new)
-      fuelPricePerLiter:          Number(row.fuel_price_per_liter          ?? 92.0),
+      fuelPricePerLiter:          Number(row.fuel_price_per_liter          ?? liveDieselPrice),
       co2FactorPerLiter:          Number(row.co2_factor_per_liter          ?? 2.68),
       gpsDriftThresholdKm:        Number(row.gps_drift_threshold_km        ?? 0.05),
       gpsMaxJumpKm:               Number(row.gps_max_jump_km               ?? 1.0),
@@ -63,7 +66,7 @@ const getFleetSettings = async (req, res) => {
       idleLimit: local.idleLimit ?? 15,
       fastagThreshold: local.fastagThreshold ?? 500,
       mileageThreshold: local.mileageThreshold ?? 4.0,
-      fuelPricePerLiter: local.fuelPricePerLiter ?? 92.0,
+      fuelPricePerLiter: Number(local.fuelPricePerLiter) > 0 ? Number(local.fuelPricePerLiter) : liveDieselPrice,
       co2FactorPerLiter: local.co2FactorPerLiter ?? 2.68,
       whatsappEnabled: true,
       smsEnabled: false,

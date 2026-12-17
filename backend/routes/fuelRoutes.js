@@ -5,6 +5,7 @@ const { verifyToken } = require('../middleware/authMiddleware');
 
 router.get('/', verifyToken, fuelController.getFuelLogs);
 router.get('/rates', verifyToken, fuelController.getFuelRates);
+router.get('/price', verifyToken, fuelController.getLiveFuelPrice);
 router.post('/', verifyToken, fuelController.createFuelLog);
 
 

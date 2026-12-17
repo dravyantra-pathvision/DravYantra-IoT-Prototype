@@ -6,6 +6,7 @@
 'use strict';
 const { pool }        = require('../config/dbconfig');
 const { handleError } = require('../utils/responseHandler');
+const fuelPriceService = require('../services/fuelPrice');
 
 // GET /api/analytics/vehicles/:plate/lifetime
 const getLifetimeStats = async (req, res) => {
@@ -47,11 +48,12 @@ const getLifetimeStats = async (req, res) => {
     const row = result.rows[0];
 
     // Load fuel price for cost derivation
+    const liveDieselPrice = await fuelPriceService.priceFor('diesel');
     const settingsRes = await pool.query(
       'SELECT fuel_price_per_liter FROM fleet_settings WHERE uid = $1',
       [uid]
     );
-    const fuelPrice     = Number(settingsRes.rows[0]?.fuel_price_per_liter ?? 92.0);
+    const fuelPrice     = Number(settingsRes.rows[0]?.fuel_price_per_liter ?? liveDieselPrice);
     const distanceKm    = Number(row.total_distance_km     || 0);
     const fuelConsumed  = Number(row.total_fuel_consumed_l || 0);
 

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { readFleetSettings } = require('./fleetSettingsStore');
 const localTelemetryStore = require('./localTelemetryStore');
+const fuelPriceService = require('./fuelPrice');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'trips.json');
@@ -62,9 +63,10 @@ const recalculateTripValues = (trip) => {
   const speedingFuelWasted = (distance > 0 && currentMileage > 0 && currentMileage < defaultMileage)
     ? Number(Math.max((distance / currentMileage) - (distance / defaultMileage), 0).toFixed(2))
     : 0.0;
+  const liveFuelPrice = Number(fuelPriceService.getCachedPrice().diesel || 98.77);
   const idleDurationVal = typeof trip.idleDuration === 'number' ? trip.idleDuration : Number(trip.idle_duration || 0);
-  const idleMoneyWasted = Number((idleDurationVal * 0.08).toFixed(2));
-  const idleFuelWasted = Number((idleMoneyWasted / 100.0).toFixed(2));
+  const idleMoneyWasted = Number((idleDurationVal * (0.08 * (liveFuelPrice / 100.0))).toFixed(2));
+  const idleFuelWasted = liveFuelPrice > 0 ? Number((idleMoneyWasted / liveFuelPrice).toFixed(2)) : 0;
   const fuelWasted = Number((fuelWastedMileage + idleFuelWasted + theftFuelLoss).toFixed(2));
   return {
     ...trip,
@@ -76,7 +78,9 @@ const recalculateTripValues = (trip) => {
     speedingFuelWasted,
     theftFuelLoss,
     idleMoneyWasted,
-    theftMoneyLoss: Number((theftFuelLoss * 100).toFixed(2)),
+    fuelPrice: liveFuelPrice,
+    fuel_price: liveFuelPrice,
+    theftMoneyLoss: Number((theftFuelLoss * liveFuelPrice).toFixed(2)),
   };
 };
 

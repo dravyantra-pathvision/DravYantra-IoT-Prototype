@@ -4,6 +4,7 @@ const { mapTripRow }         = require('../utils/helpers');
 const { handleError }        = require('../utils/responseHandler');
 const { logAuditEvent }      = require('../utils/auditLogger');
 const tripCompletionService  = require('../services/tripCompletionService');
+const fuelPriceService       = require('../services/fuelPrice');
 
 const getTrips = async (req, res) => {
   try {
@@ -148,6 +149,7 @@ const notifyTrip = async (req, res) => {
 
 const getSummary = async (req, res) => {
   try {
+    await fuelPriceService.getPrice().catch(() => {});
     const { period, from, to } = req.query;
 
     // If a named period is provided, convert it to from/to dates
@@ -175,9 +177,10 @@ const getSummary = async (req, res) => {
     }
 
     const summary = await tripService.getSummary(req.user.uid, fromDate, toDate);
+    const liveFuelRate = await fuelPriceService.priceFor('diesel');
     const totalFuelRupees  = Number(summary.totalFuelRupees !== undefined
       ? summary.totalFuelRupees
-      : Math.round((summary.totalFuelUsed || 0) * 92));
+      : Math.round((summary.totalFuelUsed || 0) * liveFuelRate));
     const totalIdleMinutes = Number(summary.totalIdleMinutes || 0);
     const totalIdleRupees  = Number(summary.totalIdleRupees !== undefined
       ? summary.totalIdleRupees

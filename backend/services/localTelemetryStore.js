@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readFleetSettings } = require('./fleetSettingsStore');
+const fuelPriceService = require('./fuelPrice');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const TELEMETRY_FILE = path.join(DATA_DIR, 'telemetry_live.json');
@@ -17,7 +18,7 @@ const ALERTS_FILE = path.join(DATA_DIR, 'alerts.json');
 const MAX_HISTORY = 30;
 const ONLINE_WINDOW_MS = 60000;
 const DEFAULT_TANK_CAPACITY_L = Number(process.env.DEFAULT_TANK_CAPACITY_L) || 100.0;
-const DEFAULT_FUEL_PRICE_RS = Number(process.env.DEFAULT_FUEL_PRICE_RS) || 92.0;
+const DEFAULT_FUEL_PRICE_RS = Number(process.env.DEFAULT_FUEL_PRICE_RS) || fuelPriceService.getCachedPrice().diesel;
 const DEFAULT_BASELINE_MILEAGE_KML = 4.0;
 const CO2_KG_PER_LITER = 2.68;
 const CARBON_FRACTION = 12.0 / 44.0;
@@ -47,8 +48,16 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
 
 function getEffectiveSettings() {
   const s = readFleetSettings() || {};
+  const livePrice = fuelPriceService.getCachedPrice();
+  const hasOverride = Number(s.fuelPricePerLiter) > 0;
+  const dieselPrice = hasOverride ? Number(s.fuelPricePerLiter) : Number(livePrice.diesel || DEFAULT_FUEL_PRICE_RS);
+  const petrolPrice = Number(livePrice.petrol || 110.82);
   return {
-    fuelPrice: Number(s.fuelPricePerLiter) > 0 ? Number(s.fuelPricePerLiter) : DEFAULT_FUEL_PRICE_RS,
+    fuelPrice: dieselPrice,
+    dieselPrice,
+    petrolPrice,
+    fuelPriceSource: hasOverride ? 'settings' : (livePrice.source || 'fallback'),
+    fuelPriceUpdated: livePrice.updated || null,
     speedLimitKmh: Number(s.speedThreshold) > 0 ? Number(s.speedThreshold) : 70,
     fuelDropThresholdL: Number(s.fuelDropThreshold) > 0 ? Number(s.fuelDropThreshold) : 2.0,
     baselineMileage: Number(s.mileageThreshold) > 0 ? Number(s.mileageThreshold) : DEFAULT_BASELINE_MILEAGE_KML,
@@ -181,7 +190,8 @@ function createInitialAnalytics(tankCapacityL, initialFuelPercent, initialFuelLi
 
 function recordFuelEvent({ deviceId, plate, station, liters, rate, isSuspect, suspectReason, odoKm }) {
   const safeLiters = Number(Number(liters || 0).toFixed(2));
-  const safeRate = Number(Number(rate || DEFAULT_FUEL_PRICE_RS).toFixed(2));
+  const fallbackRate = fuelPriceService.getCachedPrice().diesel || DEFAULT_FUEL_PRICE_RS;
+  const safeRate = Number(Number(rate || fallbackRate).toFixed(2));
   const entry = {
     id: `FL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     deviceId,
@@ -554,17 +564,23 @@ function computeAggregateFromDevicesAndLogs() {
     }
 
     distanceKm += Number(st.stats?.totalDistanceKm || 0);
-    fuelConsumedL += Number(a.fuelConsumedL || 0);
-    fuelCostRupees += Number(a.fuelCostRupees || 0);
-    fuelSavedLiters += Number(a.fuelSavedLiters || 0);
-    verifiedSavingsRupees += Number(a.verifiedSavingsRupees || 0);
-    idleLossLiters += Number(a.idleLossLiters || 0);
-    idleLossRupees += Number(a.idleLossRupees || 0);
-    speedingLossLiters += Number(a.speedingLossLiters || 0);
-    speedingLossRupees += Number(a.speedingLossRupees || 0);
+    const devConsumedL = Number(a.fuelConsumedL || 0);
+    const devSavedL = Number(a.fuelSavedLiters || 0);
+    const devIdleL = Number(a.idleLossLiters || 0);
+    const devSpeedL = Number(a.speedingLossLiters || 0);
+    const devTheftL = Number(a.theftLossLiters || 0);
+
+    fuelConsumedL += devConsumedL;
+    fuelCostRupees += devConsumedL * settings.fuelPrice;
+    fuelSavedLiters += devSavedL;
+    verifiedSavingsRupees += devSavedL * settings.fuelPrice;
+    idleLossLiters += devIdleL;
+    idleLossRupees += devIdleL * settings.fuelPrice;
+    speedingLossLiters += devSpeedL;
+    speedingLossRupees += devSpeedL * settings.fuelPrice;
     speedingEvents += Number(a.speedingEvents || 0);
-    theftLossLiters += Number(a.theftLossLiters || 0);
-    theftLossRupees += Number(a.theftLossRupees || 0);
+    theftLossLiters += devTheftL;
+    theftLossRupees += devTheftL * settings.fuelPrice;
     theftEvents += Number(a.theftEvents || 0);
     idleTimeSeconds += Number(a.idleSeconds || 0);
   }
@@ -695,7 +711,17 @@ function getLiveData(deviceId) {
     uptimeFormatted,
     analytics: {
       ...a,
+      fuelCostRupees: Number(((a.fuelConsumedL || 0) * settings.fuelPrice).toFixed(2)),
+      idleLossRupees: Number(((a.idleLossLiters || 0) * settings.fuelPrice).toFixed(2)),
+      speedingLossRupees: Number(((a.speedingLossLiters || 0) * settings.fuelPrice).toFixed(2)),
+      theftLossRupees: Number(((a.theftLossLiters || 0) * settings.fuelPrice).toFixed(2)),
+      totalLossRupees: Number(((a.totalLossLiters || 0) * settings.fuelPrice).toFixed(2)),
+      verifiedSavingsRupees: Number(((a.fuelSavedLiters || 0) * settings.fuelPrice).toFixed(2)),
       fuelPricePerLiter: settings.fuelPrice,
+      dieselPricePerLiter: settings.dieselPrice,
+      petrolPricePerLiter: settings.petrolPrice,
+      fuelPriceSource: settings.fuelPriceSource,
+      fuelPriceUpdated: settings.fuelPriceUpdated,
       suspectLogCount: fuelLogs.filter(l => l.isSuspect && (!l.deviceId || l.deviceId === id)).length,
     },
     stats: {
@@ -724,6 +750,9 @@ function getFleetStats(period = 'today') {
 
   return {
     period: period || 'today',
+    fuelPricePerLiter: agg.settings.fuelPrice,
+    fuelPriceSource: agg.settings.fuelPriceSource,
+    fuelPriceUpdated: agg.settings.fuelPriceUpdated,
     distanceKm: agg.distanceKm,
     fuelConsumedL: agg.fuelConsumedL,
     fuelCostRupees: agg.fuelCostRupees,
@@ -778,6 +807,9 @@ function getTripSummary(period = 'today') {
     totalIdleMinutes: idleMinutes,
     totalIdleHours: Number((idleMinutes / 60.0).toFixed(2)),
     totalIdleRupees: agg.idleLossRupees,
+    fuelPricePerLiter: agg.settings.fuelPrice,
+    fuelPriceSource: agg.settings.fuelPriceSource,
+    fuelPriceUpdated: agg.settings.fuelPriceUpdated,
     period: period || 'today',
     mode: 'local',
   };
@@ -946,7 +978,9 @@ function getFuelLogs() {
 function addFuelLog(data = {}) {
   const settings = getEffectiveSettings();
   const liters = Number(data.liters || 0);
-  const rate = Number(data.rate || settings.fuelPrice);
+  const fuelType = String(data.fuelType || data.fuel_type || 'diesel').toLowerCase();
+  const baselineRate = fuelType === 'petrol' ? settings.petrolPrice : settings.fuelPrice;
+  const rate = Number(data.rate || baselineRate);
   const cost = Number(data.cost || (liters * rate));
   const odometer = Number(data.odometer || 0);
 
@@ -958,8 +992,8 @@ function addFuelLog(data = {}) {
   if (liters > settings.tankCapacityL) {
     reasons.push(`Filled ${liters}L exceeds tank capacity (${settings.tankCapacityL}L)`);
   }
-  if (rate > 0 && Math.abs(rate - settings.fuelPrice) / settings.fuelPrice > 0.2) {
-    reasons.push(`Fuel rate ₹${rate}/L deviates >20% from baseline ₹${settings.fuelPrice}/L`);
+  if (rate > 0 && Math.abs(rate - baselineRate) / baselineRate > 0.2) {
+    reasons.push(`Fuel rate ₹${rate}/L deviates >20% from live ${fuelType} rate ₹${baselineRate}/L`);
   }
   const prevVehicleLog = fuelLogs.find(l => l.vehicle === data.vehicle && l.odometer > 0);
   if (prevVehicleLog && odometer > 0 && odometer < prevVehicleLog.odometer) {

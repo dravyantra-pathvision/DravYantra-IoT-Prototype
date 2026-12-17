@@ -2,8 +2,9 @@
 // Extracted SQL operations for L243-430 of index.js
 const { pool } = require('../config/dbconfig');
 const { readFleetSettings } = require('./fleetSettingsStore');
+const fuelPriceService = require('./fuelPrice');
 const IDLE_COST_PER_HOUR_RUPEES = Number(process.env.IDLE_COST_PER_HOUR_RUPEES || process.env.IDLE_RUPEES_PER_60MIN || 100);
-const DEFAULT_FUEL_PRICE_RUPEES = Number(process.env.DEFAULT_FUEL_PRICE_RUPEES || process.env.FUEL_PRICE_RUPEES || 100);
+const DEFAULT_FUEL_PRICE_RUPEES = Number(process.env.DEFAULT_FUEL_PRICE_RUPEES || process.env.FUEL_PRICE_RUPEES || 0);
 
 const parseNumber = (value, fallback = 0.0) => {
   if (value === undefined || value === null || value === '') return fallback;
@@ -138,7 +139,8 @@ const createTrip = async (uid, data) => {
     const expectedFuel = defaultMileage > 0 ? distance / defaultMileage : 0.0;
     const fuelSavedVal = Math.max(0, expectedFuel - effectiveFuelUsed);
     const fuelWastedMileage = Math.max(0, effectiveFuelUsed - expectedFuel);
-    const fuelPrice = Number(data.fuelPrice || data.fuel_price || DEFAULT_FUEL_PRICE_RUPEES);
+    const liveDieselPrice = await fuelPriceService.priceFor('diesel');
+    const fuelPrice = Number(data.fuelPrice || data.fuel_price || DEFAULT_FUEL_PRICE_RUPEES || liveDieselPrice);
     const idleLiters = fuelPrice > 0 ? idleRupees / fuelPrice : 0.0;
     fuelWasted = fuelWastedMileage + idleLiters;
     fuelSaved = fuelSavedVal;
@@ -259,9 +261,10 @@ const updateTrip = async (uid, id, data) => {
   const status = (typeof data.status === 'string' ? data.status : current?.status || 'not started');
   const isNotStarted = (status === 'not started' || status === 'created');
 
+  const liveDieselPrice = await fuelPriceService.priceFor('diesel');
   const fsRes = await pool.query('SELECT fuel_price_per_liter FROM fleet_settings WHERE uid = $1', [uid]);
   const fsRow = fsRes.rows[0];
-  const defaultPrice = fsRow && fsRow.fuel_price_per_liter ? Number(fsRow.fuel_price_per_liter) : 92.0;
+  const defaultPrice = fsRow && fsRow.fuel_price_per_liter ? Number(fsRow.fuel_price_per_liter) : liveDieselPrice;
   const fuelPrice = Number(data.fuelPrice ?? data.fuel_price ?? current?.fuel_price ?? defaultPrice);
 
   const distance = isNotStarted ? 0.0 : parseNumber(data.distance ?? data.distanceTraveled ?? data.distance_traveled ?? current?.distance ?? 0);

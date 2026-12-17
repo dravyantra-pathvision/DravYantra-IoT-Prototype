@@ -34,6 +34,7 @@ const adminRoutes = require('./modules/admin/admin.routes');
 const tripUpdater = require('./services/tripUpdater');
 const dbListener = require('./services/dbListener');
 const dbPoller = require('./services/dbPoller');
+const fuelPriceService = require('./services/fuelPrice');
 const { startScheduler } = require('./jobs/reportScheduler');
 const { startComplianceScheduler } = require('./jobs/complianceChecker');
 
@@ -213,6 +214,16 @@ app.all('/api/seed-baselines', async (req, res) => {
 // Health check
 app.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 
+// Live fuel price endpoint (OpenFuel)
+app.get('/api/fuel-price', async (req, res) => {
+  try {
+    const p = await fuelPriceService.getPrice();
+    res.json(p);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Centralized error fallback
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
@@ -229,6 +240,9 @@ const startServer = async () => {
   }
 
   const PORT = process.env.PORT || 3000;
+  fuelPriceService.getPrice()
+    .then(p => console.log(`⛽ Fuel price ready (${p.source}): Diesel ₹${p.diesel}/L | Petrol ₹${p.petrol}/L`))
+    .catch(() => {});
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`✅ Server running on port ${PORT} (0.0.0.0)`);
     try {

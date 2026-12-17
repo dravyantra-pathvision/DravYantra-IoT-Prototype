@@ -13,6 +13,7 @@ const deviceHealthEngine        = require('../services/telemetry/deviceHealthEng
 const tripCalculationEngine     = require('../services/tripCalculationEngine');
 const alertLifecycleService     = require('../services/alertLifecycleService');
 const localTelemetryStore       = require('../services/localTelemetryStore');
+const fuelPriceService          = require('../services/fuelPrice');
 
 function toFiniteNumber(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -118,6 +119,7 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
 // Main handler
 // ═══════════════════════════════════════════════════════════════════════════════
 const ingestTelemetry = async (req, res) => {
+  await fuelPriceService.getPrice().catch(() => {});
   const packet = normalizeTelemetryPacket(req.body || {});
   const { deviceId, lat, lng, speed, power, fuel, vibration } = packet;
 
@@ -399,6 +401,7 @@ async function _generateAlerts({ uid, vehicle, trip, fuelResult, idleResult, saf
 // No auth required — public endpoint for dashboard widgets.
 // ═══════════════════════════════════════════════════════════════════════════════
 const getLiveDeviceData = async (req, res) => {
+  await fuelPriceService.getPrice().catch(() => {});
   const deviceId = req.query.deviceId || 'DRAV-001';
   const localMeta = localTelemetryStore.getLatestMeta(deviceId);
 

@@ -5,6 +5,7 @@
 
 'use strict';
 const { pool } = require('../config/dbconfig');
+const fuelPriceService = require('./fuelPrice');
 
 /**
  * Compute start/end timestamps for a named period.
@@ -147,11 +148,12 @@ async function getFleetStats(uid, period = 'today', fromDate = null, toDate = nu
   );
 
   // ── Fuel price (for cost derivation) ─────────────────────────────────────
+  const liveDieselPrice = await fuelPriceService.priceFor('diesel');
   const settingsRes = await pool.query(
     'SELECT fuel_price_per_liter FROM fleet_settings WHERE uid = $1',
     [uid]
   );
-  const fuelPrice   = Number(settingsRes.rows[0]?.fuel_price_per_liter ?? 92.0);
+  const fuelPrice   = Number(settingsRes.rows[0]?.fuel_price_per_liter ?? liveDieselPrice);
   const totalFuel   = Number(ts.total_fuel || 0);
 
   const fuelSavedLiters       = Number(ts.total_fuel_saved || 0);

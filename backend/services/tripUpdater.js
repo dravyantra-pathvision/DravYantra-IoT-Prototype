@@ -1,4 +1,5 @@
 const { pool } = require('../config/dbconfig');
+const fuelPriceService = require('./fuelPrice');
 
 let _interval = null;
 
@@ -7,7 +8,7 @@ let _interval = null;
 // TRIP_UPDATER_INTERVAL_MS - updater interval in milliseconds (default 5000)
 // DEFAULT_FUEL_PRICE_RUPEES - fallback fuel price per liter (default 100)
 const IDLE_COST_PER_HOUR_RUPEES = Number(process.env.IDLE_COST_PER_HOUR_RUPEES || process.env.IDLE_RUPEES_PER_60MIN || 100);
-const DEFAULT_FUEL_PRICE_RUPEES = Number(process.env.DEFAULT_FUEL_PRICE_RUPEES || process.env.FUEL_PRICE_RUPEES || 100);
+const DEFAULT_FUEL_PRICE_RUPEES = Number(process.env.DEFAULT_FUEL_PRICE_RUPEES || process.env.FUEL_PRICE_RUPEES || 0);
 
 const parseHhMmSsToSeconds = (hhmmss) => {
   if (!hhmmss || typeof hhmmss !== 'string') return 0;
@@ -35,7 +36,8 @@ const computeForRow = (row) => {
   const distance = Number(row.distance || 0);
   const fuelUsed = Number(row.fuel_used || 0);
   const defaultMileage = Number(row.default_mileage || 4.0);
-  const fuelPrice = Number(row.fuel_price ?? DEFAULT_FUEL_PRICE_RUPEES);
+  const liveDieselPrice = fuelPriceService.getCachedPrice().diesel || 98.77;
+  const fuelPrice = Number(row.fuel_price ?? (DEFAULT_FUEL_PRICE_RUPEES || liveDieselPrice));
   const liveSpeed = Number(row.live_speed ?? row.liveSpeed ?? 0);
 
   const currentMileage = liveSpeed > 0 ? getMileageFromLiveSpeed(liveSpeed) : (fuelUsed > 0 ? distance / fuelUsed : 0.0);

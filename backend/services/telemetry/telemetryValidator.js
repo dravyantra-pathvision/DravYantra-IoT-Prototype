@@ -5,9 +5,10 @@
 
 'use strict';
 const { pool } = require('../../config/dbconfig');
+const fuelPriceService = require('../fuelPrice');
 
 const DEFAULT_SETTINGS = {
-  fuelPricePerLiter:         100.0,
+  fuelPricePerLiter:         fuelPriceService.getCachedPrice().diesel,
   co2FactorPerLiter:         2.68,
   gpsDriftThresholdKm:       0.005,
   gpsMaxJumpKm:              1.0,
@@ -22,10 +23,11 @@ const DEFAULT_SETTINGS = {
   heartbeatTimeoutSec:       120,
 };
 
-function mergeSettings(row) {
-  if (!row) return { ...DEFAULT_SETTINGS };
+function mergeSettings(row, liveDieselPrice) {
+  const fallbackPrice = Number(liveDieselPrice || fuelPriceService.getCachedPrice().diesel || DEFAULT_SETTINGS.fuelPricePerLiter);
+  if (!row) return { ...DEFAULT_SETTINGS, fuelPricePerLiter: fallbackPrice };
   return {
-    fuelPricePerLiter:         Number(row.fuel_price_per_liter         ?? DEFAULT_SETTINGS.fuelPricePerLiter),
+    fuelPricePerLiter:         Number(row.fuel_price_per_liter         ?? fallbackPrice),
     co2FactorPerLiter:         Number(row.co2_factor_per_liter         ?? DEFAULT_SETTINGS.co2FactorPerLiter),
     gpsDriftThresholdKm:       Number(row.gps_drift_threshold_km       ?? DEFAULT_SETTINGS.gpsDriftThresholdKm),
     gpsMaxJumpKm:              Number(row.gps_max_jump_km              ?? DEFAULT_SETTINGS.gpsMaxJumpKm),
@@ -128,8 +130,9 @@ async function validate(packet) {
   }
 
   // 13. Load fleet settings
+  const liveDieselPrice = await fuelPriceService.priceFor('diesel');
   const settingsRes = await pool.query('SELECT * FROM fleet_settings WHERE uid = $1', [uid]);
-  const settings = mergeSettings(settingsRes.rows[0] || null);
+  const settings = mergeSettings(settingsRes.rows[0] || null, liveDieselPrice);
 
   return {
     isValid: true,

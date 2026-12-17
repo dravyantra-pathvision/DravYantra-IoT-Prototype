@@ -5,11 +5,13 @@
 const { pool }           = require('../config/dbconfig');
 const fleetStatsEngine   = require('../services/fleetStatsEngine');
 const localTelemetryStore = require('../services/localTelemetryStore');
+const fuelPriceService    = require('../services/fuelPrice');
 const { handleError }    = require('../utils/responseHandler');
 
 // GET /api/analytics/fleet?period=today|week|month|year
 // GET /api/analytics/fleet?period=custom&from=2025-01-01&to=2025-01-31
 const getFleetStats = async (req, res) => {
+  await fuelPriceService.getPrice().catch(() => {});
   const uid = req.user.uid;
   const { period = 'today', from, to } = req.query;
   try {
@@ -23,6 +25,7 @@ const getFleetStats = async (req, res) => {
 
 // GET /api/analytics/fleet/vehicles
 const getVehicleStatuses = async (req, res) => {
+  await fuelPriceService.getPrice().catch(() => {});
   const uid = req.user.uid;
   try {
     const result = await pool.query(

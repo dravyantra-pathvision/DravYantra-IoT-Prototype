@@ -2,9 +2,11 @@
 'use strict';
 const savingsWalletEngine = require('../services/savingsWalletEngine');
 const localTelemetryStore = require('../services/localTelemetryStore');
+const fuelPriceService    = require('../services/fuelPrice');
 
 exports.getSavingsWallet = async (req, res) => {
   try {
+    await fuelPriceService.getPrice().catch(() => {});
     const uid = req.user.uid;
     const { period, from, to } = req.query;
 

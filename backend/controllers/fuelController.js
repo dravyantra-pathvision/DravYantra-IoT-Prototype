@@ -51,9 +51,9 @@ const getFuelRates = async (req, res) => {
 
     if (city) {
       const query = String(city).toLowerCase().trim();
+      const aliases = (query === 'bangalore' || query === 'bengaluru') ? ['bangalore', 'bengaluru'] : [query];
       const dieselHit = (openFuelData?.diesel || []).find((x) =>
-        String(x.city || '').toLowerCase().trim() === query ||
-        (query === 'bangalore' && String(x.city || '').toLowerCase().trim() === 'bengaluru')
+        aliases.includes(String(x.city || '').toLowerCase().trim())
       );
       const rateVal = dieselHit ? Number(dieselHit.price) : defaultLive.diesel;
       return res.json([{
@@ -65,13 +65,19 @@ const getFuelRates = async (req, res) => {
       }]);
     }
 
-    const targets = ['bengaluru', 'mumbai', 'delhi', 'chennai', 'kolkata'];
+    const targets = [
+      { label: 'Bengaluru', names: ['bangalore', 'bengaluru'] },
+      { label: 'Mumbai', names: ['mumbai'] },
+      { label: 'Delhi', names: ['delhi'] },
+      { label: 'Chennai', names: ['chennai'] },
+      { label: 'Kolkata', names: ['kolkata'] },
+    ];
     const rates = [];
-    for (const c of targets) {
-      const hit = (openFuelData?.diesel || []).find((x) => String(x.city || '').toLowerCase().trim() === c);
+    for (const t of targets) {
+      const hit = (openFuelData?.diesel || []).find((x) => t.names.includes(String(x.city || '').toLowerCase().trim()));
       if (hit) {
         rates.push({
-          city: c === 'bengaluru' ? 'Bengaluru' : c.charAt(0).toUpperCase() + c.slice(1),
+          city: t.label,
           rate: `₹${Number(hit.price).toFixed(2)}`,
           diesel: Number(hit.price),
         });

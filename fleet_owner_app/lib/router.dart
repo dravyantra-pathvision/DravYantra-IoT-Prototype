@@ -24,6 +24,7 @@ import 'screens/savings_wallet_screen.dart';
 import 'screens/carbon_analytics_screen.dart';
 import 'screens/fuel_consumed_screen.dart';
 import 'screens/fuel_loss_screen.dart';
+import 'screens/fuel_prices_screen.dart';
 import 'screens/report_detail_screen.dart';
 import 'widgets/scaffold_with_nav.dart';
 
@@ -226,6 +227,11 @@ final GoRouter appRouter = GoRouter(
           path: '/fuel-loss',
           pageBuilder: (context, state) =>
               buildNoTransitionPage(state: state, child: const FuelLossScreen()),
+        ),
+        GoRoute(
+          path: '/fuel-prices',
+          pageBuilder: (context, state) =>
+              buildNoTransitionPage(state: state, child: const FuelPricesScreen()),
         ),
         GoRoute(
           path: '/report-detail',

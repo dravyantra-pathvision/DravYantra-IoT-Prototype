@@ -210,6 +210,7 @@ class _DesktopTopBar extends StatelessWidget {
     if (location.startsWith('/vehicles')) return 'Vehicle Inventory & Telemetry';
     if (location.startsWith('/drivers')) return 'Driver Roster & Scorecards';
     if (location.startsWith('/trips')) return 'Trip Management & Routes';
+    if (location.startsWith('/fuel-prices')) return 'Live Fuel Prices & State Comparison';
     if (location.startsWith('/fuel')) return 'Fuel Insights & Theft Audits';
     if (location.startsWith('/alerts')) return 'Real-time System Alerts';
     if (location.startsWith('/analytics')) return 'Performance Analytics';
@@ -451,6 +452,11 @@ class _EnterpriseSidebar extends StatelessWidget {
             icon: LucideIcons.fuel,
             title: 'Fuel Analytics',
             path: '/fuel',
+          ),
+          _NavItemData(
+            icon: LucideIcons.indianRupee,
+            title: 'Fuel Prices',
+            path: '/fuel-prices',
           ),
           _NavItemData(
             icon: LucideIcons.barChart2,
@@ -988,6 +994,7 @@ class _AppDrawer extends StatelessWidget {
       (icon: LucideIcons.users, title: 'Drivers', path: '/drivers'),
       (icon: LucideIcons.milestone, title: 'Trips', path: '/trips'),
       (icon: LucideIcons.fuel, title: 'Fuel Analytics', path: '/fuel'),
+      (icon: LucideIcons.indianRupee, title: 'Fuel Prices (States)', path: '/fuel-prices'),
       (icon: LucideIcons.barChart2, title: 'Performance Analytics', path: '/analytics'),
       (icon: LucideIcons.wallet, title: 'Savings Wallet', path: '/savings-wallet'),
       (icon: LucideIcons.fileText, title: 'Reports', path: '/reports'),

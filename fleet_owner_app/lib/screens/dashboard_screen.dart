@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import '../core/config.dart';
 import '../core/theme.dart';
 import '../models/engine.dart';
 import 'compliance_details_screen.dart';
@@ -114,6 +117,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 16),
           const _KpiGrid(),
           const SizedBox(height: 16),
+          const _LiveFuelPriceCard(),
+          const SizedBox(height: 16),
           const Esp32LivePanel(),
           const SizedBox(height: 16),
           LayoutBuilder(
@@ -161,6 +166,224 @@ class _DashboardScreenState extends State<DashboardScreen> {
               }
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LiveFuelPriceCard extends StatefulWidget {
+  const _LiveFuelPriceCard();
+
+  @override
+  State<_LiveFuelPriceCard> createState() => _LiveFuelPriceCardState();
+}
+
+class _LiveFuelPriceCardState extends State<_LiveFuelPriceCard> {
+  double _diesel = 99.56;
+  double _petrol = 111.68;
+  double? _natDiesel;
+  String? _lowestState;
+  double? _lowestPrice;
+  String? _highestState;
+  double? _highestPrice;
+  String _source = 'OpenFuel';
+  int _stateCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchFuelSummary();
+  }
+
+  Future<void> _fetchFuelSummary() async {
+    try {
+      final r = await http
+          .get(Uri.parse('${AppConfig.apiBaseUrl}/api/fuel-price/states'))
+          .timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200 && mounted) {
+        final d = jsonDecode(r.body) as Map<String, dynamic>;
+        final cur = (d['current'] as Map?) ?? {};
+        final nat = (d['nationalAverage'] as Map?) ?? {};
+        final low = d['cheapestDieselState'] as Map?;
+        final high = d['costliestDieselState'] as Map?;
+        final states = (d['states'] as List?) ?? [];
+        setState(() {
+          _diesel = (cur['diesel'] as num?)?.toDouble() ?? _diesel;
+          _petrol = (cur['petrol'] as num?)?.toDouble() ?? _petrol;
+          _source = (cur['source'] as String?) ?? _source;
+          _natDiesel = (nat['diesel'] as num?)?.toDouble();
+          _lowestState = low?['state'] as String?;
+          _lowestPrice = (low?['dieselAvg'] as num?)?.toDouble();
+          _highestState = high?['state'] as String?;
+          _highestPrice = (high?['dieselAvg'] as num?)?.toDouble();
+          _stateCount = states.length;
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            colors: [
+              const Color(0xFF0F172A),
+              const Color(0xFF1E3A8A).withOpacity(0.95),
+            ],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isMobile = constraints.maxWidth < 720;
+            final titleRow = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: Colors.amberAccent.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(LucideIcons.fuel, color: Colors.amberAccent, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Live Fuel Rate & All-State Comparison',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14.5),
+                      ),
+                      Text(
+                        'Bengaluru Live ($_source) • Used for fleet spend, loss & savings calculations',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+
+            final metricsWrap = Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _FuelBadge(
+                  label: 'BLR Diesel',
+                  value: '₹${_diesel.toStringAsFixed(2)}/L',
+                  accent: Colors.amberAccent,
+                ),
+                _FuelBadge(
+                  label: 'BLR Petrol',
+                  value: '₹${_petrol.toStringAsFixed(2)}/L',
+                  accent: Colors.cyanAccent,
+                ),
+                if (_natDiesel != null)
+                  _FuelBadge(
+                    label: 'India Avg',
+                    value: '₹${_natDiesel!.toStringAsFixed(2)}/L',
+                    accent: Colors.white,
+                  ),
+                if (_lowestState != null && _lowestPrice != null)
+                  _FuelBadge(
+                    label: 'Lowest ($_lowestState)',
+                    value: '₹${_lowestPrice!.toStringAsFixed(2)}/L',
+                    accent: const Color(0xFF4ADE80),
+                  ),
+                if (_highestState != null && _highestPrice != null)
+                  _FuelBadge(
+                    label: 'Highest ($_highestState)',
+                    value: '₹${_highestPrice!.toStringAsFixed(2)}/L',
+                    accent: const Color(0xFFFCA5A5),
+                  ),
+              ],
+            );
+
+            final compareBtn = ElevatedButton.icon(
+              onPressed: () => context.go('/fuel-prices'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amberAccent,
+                foregroundColor: const Color(0xFF0F172A),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                elevation: 0,
+              ),
+              icon: const Icon(LucideIcons.barChart3, size: 15),
+              label: Text(
+                _stateCount > 0 ? 'Compare $_stateCount States' : 'Compare All States',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            );
+
+            if (isMobile) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  titleRow,
+                  const SizedBox(height: 12),
+                  metricsWrap,
+                  const SizedBox(height: 12),
+                  compareBtn,
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: titleRow),
+                    const SizedBox(width: 12),
+                    compareBtn,
+                  ],
+                ),
+                const SizedBox(height: 12),
+                metricsWrap,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _FuelBadge extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color accent;
+
+  const _FuelBadge({required this.label, required this.value, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withOpacity(0.16)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+          const SizedBox(height: 1),
+          Text(value, style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.bold)),
         ],
       ),
     );

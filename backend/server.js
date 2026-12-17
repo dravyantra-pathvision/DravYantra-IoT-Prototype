@@ -224,6 +224,16 @@ app.get('/api/fuel-price', async (req, res) => {
   }
 });
 
+// Live all-states fuel price comparison endpoint (OpenFuel)
+app.get('/api/fuel-price/states', async (req, res) => {
+  try {
+    const data = await fuelPriceService.getAllStateComparison();
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Centralized error fallback
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);

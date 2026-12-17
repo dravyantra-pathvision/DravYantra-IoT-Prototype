@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../core/theme.dart';
 import '../models/engine.dart';
-import '../widgets/live_ticker.dart';
 import 'compliance_details_screen.dart';
 import 'driver_profile_screen.dart';
 import '_esp32_live_panel.dart';
@@ -111,8 +110,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _LiveTicker(),
-          const SizedBox(height: 12),
           const _PeriodSelector(),
           const SizedBox(height: 16),
           const _KpiGrid(),
@@ -166,36 +163,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _LiveTicker extends StatelessWidget {
-  const _LiveTicker();
-
-  @override
-  Widget build(BuildContext context) {
-    final alerts = context.watch<DataEngine>().alerts;
-    if (alerts.isEmpty) return const SizedBox.shrink();
-
-    return LiveTicker(
-      children: alerts.map((a) {
-        return Padding(
-          padding: const EdgeInsets.only(right: 24),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.circle, size: 8, color: a.sev == 'danger' ? AppTheme.danger : AppTheme.warning),
-              const SizedBox(width: 6),
-              Text(a.truck, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-              const SizedBox(width: 6),
-              const Text('—', style: TextStyle(color: Colors.white54)),
-              const SizedBox(width: 6),
-              Text(a.msg, style: const TextStyle(color: Colors.white, fontSize: 12)),
-            ],
-          ),
-        );
-      }).toList(),
     );
   }
 }
@@ -832,7 +799,14 @@ class _ActiveAlertsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alerts = context.watch<DataEngine>().alerts;
+    final engine = context.watch<DataEngine>();
+    final connectedPlates = engine.vehicles
+        .where((v) => v.isActive && v.status != 'offline')
+        .map((v) => v.plate.trim().toLowerCase())
+        .toSet();
+    final alerts = engine.alerts
+        .where((a) => connectedPlates.contains(a.truck.trim().toLowerCase()))
+        .toList();
 
     return Card(
       elevation: 2,

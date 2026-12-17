@@ -176,7 +176,9 @@ const clearAlerts = async (req, res) => {
     }, req);
     res.json({ ok: true, alerts: [] });
   } catch (err) {
-    handleError(res, 'Error clearing alerts', err);
+    console.warn('[alertsController] DB unavailable, clearing local alerts:', err.message);
+    localTelemetryStore.clearLocalAlerts();
+    res.json({ ok: true, alerts: [] });
   }
 };
 

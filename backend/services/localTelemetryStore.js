@@ -332,6 +332,7 @@ function recordPacket(packet) {
         });
         appendLocalAlert({
           uid: 'UiHUEdRdvlbUpHaffi0RHiJKdXG2',
+          deviceId,
           vehiclePlate: plate,
           driver: 'ESP32 Operator',
           type: 'fuel_theft',
@@ -361,6 +362,17 @@ function recordPacket(packet) {
           isSuspect: true,
           suspectReason: reason,
           odoKm: totalDistanceKm,
+        });
+        appendLocalAlert({
+          uid: 'UiHUEdRdvlbUpHaffi0RHiJKdXG2',
+          deviceId,
+          vehiclePlate: plate,
+          driver: 'ESP32 Operator',
+          type: 'fuel_theft',
+          category: 'fuel',
+          severity: 'critical',
+          message: reason,
+          delta: dropL,
         });
       }
     }
@@ -981,7 +993,33 @@ function addFuelLog(data = {}) {
 }
 
 function getLocalAlerts() {
-  return readLocalAlerts();
+  const connectedPlates = new Set();
+  const connectedDeviceIds = new Set();
+  for (const st of getAllDeviceStates()) {
+    const lastMs = st.lastPacketAt ? Date.parse(st.lastPacketAt) : 0;
+    const isOnline = lastMs > 0 && (Date.now() - lastMs) < ONLINE_WINDOW_MS;
+    if (isOnline) {
+      if (st.deviceId) connectedDeviceIds.add(String(st.deviceId).trim().toLowerCase());
+      if (st.vehicle?.plate) connectedPlates.add(String(st.vehicle.plate).trim().toLowerCase());
+    }
+  }
+  if (connectedPlates.size === 0 && connectedDeviceIds.size === 0) {
+    return [];
+  }
+  return readLocalAlerts().filter((a) => {
+    const plate = String(a.vehiclePlate || '').trim().toLowerCase();
+    const devId = String(a.deviceId || '').trim().toLowerCase();
+    return (plate && connectedPlates.has(plate)) || (devId && connectedDeviceIds.has(devId));
+  });
+}
+
+function clearLocalAlerts() {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(ALERTS_FILE, '[]');
+  } catch (e) {
+    console.warn('[localTelemetryStore] Failed to clear local alerts:', e.message);
+  }
 }
 
 function getLocalDevices() {
@@ -1021,5 +1059,6 @@ module.exports = {
   getFuelLogs,
   addFuelLog,
   getLocalAlerts,
+  clearLocalAlerts,
   recordFuelEvent,
 };

@@ -3,8 +3,10 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:provider/provider.dart';
 import '../core/config.dart';
 import '../core/theme.dart';
+import '../models/engine.dart';
 
 class FuelPricesScreen extends StatefulWidget {
   const FuelPricesScreen({super.key});
@@ -40,13 +42,13 @@ class _FuelPricesScreenState extends State<FuelPricesScreen> {
     super.dispose();
   }
 
-  Future<void> _loadStates() async {
+  Future<void> _loadStates({bool force = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/fuel-price/states');
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/fuel-price/states${force ? '?refresh=1' : ''}');
       final resp = await http.get(uri).timeout(const Duration(seconds: 15));
       if (resp.statusCode != 200) {
         throw Exception('HTTP ${resp.statusCode}');
@@ -65,6 +67,9 @@ class _FuelPricesScreenState extends State<FuelPricesScreen> {
         _updated = data['updated'] as String?;
         _loading = false;
       });
+      if (force) {
+        context.read<DataEngine>().refreshFuelPrice(force: false);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -335,10 +340,10 @@ class _FuelPricesScreenState extends State<FuelPricesScreen> {
                                 onSelectionChanged: (s) => setState(() => _showDiesel = s.first),
                               ),
                               IconButton.filled(
-                                onPressed: _loading ? null : _loadStates,
+                                onPressed: _loading ? null : () => _loadStates(force: true),
                                 style: IconButton.styleFrom(backgroundColor: Colors.white.withOpacity(0.16)),
                                 icon: const Icon(LucideIcons.refreshCw, color: Colors.white, size: 18),
-                                tooltip: 'Refresh Fuel Prices',
+                                tooltip: 'Sync Live OpenFuel Prices',
                               ),
                             ],
                           ),

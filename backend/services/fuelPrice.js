@@ -1,15 +1,15 @@
 // fuelPrice.js - free fuel price for DravYantra (OpenFuel data on GitHub, no API key)
-// Needs Node 18+ (built-in fetch). Refreshes at most once every 24 hours.
+// Needs Node 18+ (built-in fetch). Refreshes every 5 minutes (or immediately when forced).
 'use strict';
 
 const FUEL_URL = 'https://raw.githubusercontent.com/SHN2004/OpenFuel/main/prices.json';
 const CITY_NAMES = ['bangalore', 'bengaluru'];   // exact city name(s), lowercase. EDIT for another city
                                                  // (for the district use ['bangalore rural'])
-const REFRESH_MS = 24 * 60 * 60 * 1000;          // refresh every 24 hours
-const RETRY_MS = 10 * 60 * 1000;                 // after a failure, try again after 10 min
+const REFRESH_MS = 5 * 60 * 1000;                // refresh every 5 minutes so GitHub updates propagate fast
+const RETRY_MS = 60 * 1000;                      // after a failure, try again after 1 min
 
-// Used until the first successful fetch (Goodreturns listing for 2 Dec 2026, not live)
-let price = { petrol: 110.82, diesel: 98.77, updated: null, source: 'fallback' };
+// Used until the first successful fetch
+let price = { petrol: 111.68, diesel: 99.56, updated: null, source: 'fallback' };
 let rawOpenFuelData = null;
 let lastFetch = 0;      // last successful refresh
 let lastAttempt = 0;    // last try, successful or not
@@ -17,7 +17,8 @@ let inFlight = null;
 
 async function refreshPrice() {
   try {
-    const res = await fetch(FUEL_URL, { signal: AbortSignal.timeout(10000) });
+    const bustUrl = `${FUEL_URL}?t=${Date.now()}`;
+    const res = await fetch(bustUrl, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
     rawOpenFuelData = d;
@@ -43,14 +44,16 @@ async function refreshPrice() {
 }
 
 // Returns { petrol, diesel, updated, source }. Safe to call on every request.
-async function getPrice() {
+async function getPrice(force = false) {
   const now = Date.now();
-  const stale = now - lastFetch > REFRESH_MS;
-  if (stale && now - lastAttempt > RETRY_MS && !inFlight) {
-    lastAttempt = now;
-    inFlight = refreshPrice().finally(() => { inFlight = null; });
+  const stale = force || (now - lastFetch > REFRESH_MS);
+  if (stale && (force || now - lastAttempt > RETRY_MS)) {
+    if (!inFlight) {
+      lastAttempt = now;
+      inFlight = refreshPrice().finally(() => { inFlight = null; });
+    }
   }
-  if (inFlight && lastFetch === 0) await inFlight;   // first call waits for the first fetch
+  if (inFlight && (force || lastFetch === 0)) await inFlight;
   return price;
 }
 
@@ -72,8 +75,8 @@ async function priceFor(fuelType) {
 }
 
 // Aggregate and compare all Indian states & cities from OpenFuel
-async function getAllStateComparison() {
-  await getPrice();
+async function getAllStateComparison(force = false) {
+  await getPrice(force);
   const d = rawOpenFuelData;
   if (!d) {
     return {

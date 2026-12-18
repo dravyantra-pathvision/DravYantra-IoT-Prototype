@@ -172,59 +172,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-class _LiveFuelPriceCard extends StatefulWidget {
+class _LiveFuelPriceCard extends StatelessWidget {
   const _LiveFuelPriceCard();
 
-  @override
-  State<_LiveFuelPriceCard> createState() => _LiveFuelPriceCardState();
-}
-
-class _LiveFuelPriceCardState extends State<_LiveFuelPriceCard> {
-  double _diesel = 99.56;
-  double _petrol = 111.68;
-  double? _natDiesel;
-  String? _lowestState;
-  double? _lowestPrice;
-  String? _highestState;
-  double? _highestPrice;
-  String _source = 'OpenFuel';
-  int _stateCount = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchFuelSummary();
-  }
-
-  Future<void> _fetchFuelSummary() async {
-    try {
-      final r = await http
-          .get(Uri.parse('${AppConfig.apiBaseUrl}/api/fuel-price/states'))
-          .timeout(const Duration(seconds: 8));
-      if (r.statusCode == 200 && mounted) {
-        final d = jsonDecode(r.body) as Map<String, dynamic>;
-        final cur = (d['current'] as Map?) ?? {};
-        final nat = (d['nationalAverage'] as Map?) ?? {};
-        final low = d['cheapestDieselState'] as Map?;
-        final high = d['costliestDieselState'] as Map?;
-        final states = (d['states'] as List?) ?? [];
-        setState(() {
-          _diesel = (cur['diesel'] as num?)?.toDouble() ?? _diesel;
-          _petrol = (cur['petrol'] as num?)?.toDouble() ?? _petrol;
-          _source = (cur['source'] as String?) ?? _source;
-          _natDiesel = (nat['diesel'] as num?)?.toDouble();
-          _lowestState = low?['state'] as String?;
-          _lowestPrice = (low?['dieselAvg'] as num?)?.toDouble();
-          _highestState = high?['state'] as String?;
-          _highestPrice = (high?['dieselAvg'] as num?)?.toDouble();
-          _stateCount = states.length;
-        });
-      }
-    } catch (_) {}
+  String _formatSync(String? iso) {
+    if (iso == null || iso.isEmpty) return 'Live Cache';
+    return iso.replaceFirst('T', ' ').split('.').first;
   }
 
   @override
   Widget build(BuildContext context) {
+    final engine = context.watch<DataEngine>();
+    final diesel = engine.liveDieselPrice;
+    final petrol = engine.livePetrolPrice;
+    final natDiesel = engine.nationalAvgDiesel;
+    final lowestState = engine.lowestDieselState;
+    final lowestPrice = engine.lowestDieselPrice;
+    final highestState = engine.highestDieselState;
+    final highestPrice = engine.highestDieselPrice;
+    final source = engine.fuelPriceSource;
+    final updated = engine.fuelPriceUpdated;
+    final stateCount = engine.fuelStateCount;
+    final refreshing = engine.isRefreshingFuelPrice;
+
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -266,7 +236,7 @@ class _LiveFuelPriceCardState extends State<_LiveFuelPriceCard> {
                         style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14.5),
                       ),
                       Text(
-                        'Bengaluru Live ($_source) • Used for fleet spend, loss & savings calculations',
+                        'Bengaluru Live ($source • Synced ${_formatSync(updated)}) • Powers fleet spend, loss & savings',
                         style: const TextStyle(color: Colors.white70, fontSize: 11),
                       ),
                     ],
@@ -281,50 +251,70 @@ class _LiveFuelPriceCardState extends State<_LiveFuelPriceCard> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _FuelBadge(
-                  label: 'BLR Diesel',
-                  value: '₹${_diesel.toStringAsFixed(2)}/L',
+                  label: 'BLR Diesel (Active)',
+                  value: '₹${diesel.toStringAsFixed(2)}/L',
                   accent: Colors.amberAccent,
                 ),
                 _FuelBadge(
                   label: 'BLR Petrol',
-                  value: '₹${_petrol.toStringAsFixed(2)}/L',
+                  value: '₹${petrol.toStringAsFixed(2)}/L',
                   accent: Colors.cyanAccent,
                 ),
-                if (_natDiesel != null)
+                if (natDiesel != null)
                   _FuelBadge(
                     label: 'India Avg',
-                    value: '₹${_natDiesel!.toStringAsFixed(2)}/L',
+                    value: '₹${natDiesel.toStringAsFixed(2)}/L',
                     accent: Colors.white,
                   ),
-                if (_lowestState != null && _lowestPrice != null)
+                if (lowestState != null && lowestPrice != null)
                   _FuelBadge(
-                    label: 'Lowest ($_lowestState)',
-                    value: '₹${_lowestPrice!.toStringAsFixed(2)}/L',
+                    label: 'Lowest ($lowestState)',
+                    value: '₹${lowestPrice.toStringAsFixed(2)}/L',
                     accent: const Color(0xFF4ADE80),
                   ),
-                if (_highestState != null && _highestPrice != null)
+                if (highestState != null && highestPrice != null)
                   _FuelBadge(
-                    label: 'Highest ($_highestState)',
-                    value: '₹${_highestPrice!.toStringAsFixed(2)}/L',
+                    label: 'Highest ($highestState)',
+                    value: '₹${highestPrice.toStringAsFixed(2)}/L',
                     accent: const Color(0xFFFCA5A5),
                   ),
               ],
             );
 
-            final compareBtn = ElevatedButton.icon(
-              onPressed: () => context.go('/fuel-prices'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.amberAccent,
-                foregroundColor: const Color(0xFF0F172A),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                elevation: 0,
-              ),
-              icon: const Icon(LucideIcons.barChart3, size: 15),
-              label: Text(
-                _stateCount > 0 ? 'Compare $_stateCount States' : 'Compare All States',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-              ),
+            final actionBtns = Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: refreshing ? null : () => engine.refreshFuelPrice(force: true),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(color: Colors.white.withOpacity(0.35)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: refreshing
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(LucideIcons.refreshCw, size: 14),
+                  label: Text(refreshing ? 'Syncing...' : 'Sync OpenFuel', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () => context.go('/fuel-prices'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amberAccent,
+                    foregroundColor: const Color(0xFF0F172A),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    elevation: 0,
+                  ),
+                  icon: const Icon(LucideIcons.barChart3, size: 15),
+                  label: Text(
+                    stateCount > 0 ? 'Compare $stateCount States' : 'Compare All States',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
             );
 
             if (isMobile) {
@@ -335,7 +325,7 @@ class _LiveFuelPriceCardState extends State<_LiveFuelPriceCard> {
                   const SizedBox(height: 12),
                   metricsWrap,
                   const SizedBox(height: 12),
-                  compareBtn,
+                  actionBtns,
                 ],
               );
             }
@@ -347,7 +337,7 @@ class _LiveFuelPriceCardState extends State<_LiveFuelPriceCard> {
                   children: [
                     Expanded(child: titleRow),
                     const SizedBox(width: 12),
-                    compareBtn,
+                    actionBtns,
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -548,19 +538,25 @@ class _KpiGrid extends StatelessWidget {
       inMemoryConsumedL += fUsed;
     }
 
+    final double activeFuelRate = stats?.fuelPricePerLiter ?? engine.liveDieselPrice;
+
     final double fuelConsumedL = (stats?.fuelConsumedL != null && stats!.fuelConsumedL > 0)
         ? stats.fuelConsumedL
         : (engine.spendLiters > 0 ? engine.spendLiters.toDouble() : inMemoryConsumedL);
 
     final double fuelSpend = (stats?.fuelCostRupees != null && stats!.fuelCostRupees > 0)
         ? stats.fuelCostRupees
-        : (engine.spend > 0 ? engine.spend.toDouble() : (fuelConsumedL * engine.alertSettings.fuelPricePerLiter));
+        : (fuelConsumedL > 0 ? (fuelConsumedL * activeFuelRate) : engine.spend.toDouble());
 
-    final double verifiedSavingsRupees = stats?.verifiedSavingsRupees ?? engine.savings.toDouble();
     final double fuelSavedLiters = stats?.fuelSavedLiters ?? engine.savingsLiters.toDouble();
+    final double verifiedSavingsRupees = (stats?.verifiedSavingsRupees != null && stats!.verifiedSavingsRupees > 0)
+        ? stats.verifiedSavingsRupees
+        : (fuelSavedLiters > 0 ? (fuelSavedLiters * activeFuelRate) : engine.savings.toDouble());
 
-    final double totalLossRupees = stats?.totalLossRupees ?? engine.loss;
     final double totalLossLiters = stats?.totalLossLiters ?? engine.lossLiters.toDouble();
+    final double totalLossRupees = (stats?.totalLossRupees != null && stats!.totalLossRupees > 0)
+        ? stats.totalLossRupees
+        : (totalLossLiters > 0 ? (totalLossLiters * activeFuelRate) : engine.loss);
 
     final double co2Avoided = stats?.co2AvoidedKg ?? (fuelSavedLiters * 2.68);
     final double carbonReduced = stats?.carbonReducedKg ?? (co2Avoided * (12.0 / 44.0));
@@ -603,7 +599,7 @@ class _KpiGrid extends StatelessWidget {
         _buildKpiCard(
           title: 'Fuel Consumed',
           value: _moneyWithLiters(fuelSpend, fuelConsumedL),
-          subtitle: 'Click to view vehicle breakdown • $periodTitle',
+          subtitle: 'Live rate ₹${activeFuelRate.toStringAsFixed(2)}/L • $periodTitle',
           icon: LucideIcons.fuel,
           color: AppTheme.primaryBlue,
           badgeText: '$periodTitle',
@@ -878,7 +874,8 @@ class _KpiGrid extends StatelessWidget {
   void _showFuelLossDetails(BuildContext context, DataEngine engine) {
     final stats = engine.fleetStats;
     final idleLossR = stats?.idleLossRupees ?? engine.idleRupees;
-    final idleLossL = stats?.idleLossLiters ?? (idleLossR / 92.0);
+    final activeRate = stats?.fuelPricePerLiter ?? engine.liveDieselPrice;
+    final idleLossL = stats?.idleLossLiters ?? (activeRate > 0 ? idleLossR / activeRate : 0.0);
 
     final speedingLossR = stats?.speedingLossRupees ?? 0.0;
     final speedingLossL = stats?.speedingLossLiters ?? 0.0;

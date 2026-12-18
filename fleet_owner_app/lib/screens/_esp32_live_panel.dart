@@ -573,6 +573,8 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
     final co2Avoided = (a['co2AvoidedKg'] as num?)?.toDouble() ?? 0.0;
     final carbonReduced = (a['carbonReducedKg'] as num?)?.toDouble() ?? 0.0;
     final suspectCount = (a['suspectLogCount'] as num?)?.toInt() ?? 0;
+    final fuelPricePerL = (a['fuelPricePerLiter'] as num?)?.toDouble();
+    final fuelPriceSource = (a['fuelPriceSource'] as String?) ?? 'OpenFuel';
 
     return Container(
       width: double.infinity,
@@ -585,14 +587,34 @@ class _Esp32LivePanelState extends State<Esp32LivePanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'BACKEND TELEMETRY CALCULATIONS (LIVE)',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textSecondary,
-              letterSpacing: 0.5,
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'BACKEND TELEMETRY CALCULATIONS (LIVE)',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textSecondary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              if (fuelPricePerL != null && fuelPricePerL > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryBlue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'Rate: ₹${fuelPricePerL.toStringAsFixed(2)}/L ($fuelPriceSource)',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 10),
           LayoutBuilder(

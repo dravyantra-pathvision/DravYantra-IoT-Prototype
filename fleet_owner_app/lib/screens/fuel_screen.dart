@@ -32,7 +32,7 @@ class _FuelScreenState extends State<FuelScreen> {
     int suspectCount = engine.fuelLogs.where((l) => l.isSuspect).length;
     final totalKm = stats?.distanceKm ?? 0.0;
     final avgMileage = totalLiters > 0 ? (totalKm / totalLiters) : 0.0;
-    final avgRate = totalLiters > 0 ? (totalSpend / totalLiters) : 0.0;
+    final avgRate = totalLiters > 0 ? (totalSpend / totalLiters) : (stats?.fuelPricePerLiter ?? engine.liveDieselPrice);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),

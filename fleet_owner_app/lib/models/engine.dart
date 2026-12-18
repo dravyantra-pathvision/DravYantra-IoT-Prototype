@@ -55,6 +55,9 @@ class FleetStats {
   final int devicesOffline;
   final int devicesWeakSignal;
   final int activeTripCount;
+  final double? fuelPricePerLiter;
+  final String? fuelPriceSource;
+  final String? fuelPriceUpdated;
   final List<MonthlyStat> monthlyStats;
 
   FleetStats({
@@ -64,7 +67,8 @@ class FleetStats {
     this.theftLossRupees = 0.0, this.theftLossLiters = 0.0, this.totalLossRupees = 0.0, this.totalLossLiters = 0.0,
     required this.tripCount, required this.completedTrips, required this.alertCount, required this.idleTimeSeconds, required this.co2EmittedKg,
     required this.vehiclesRunning, required this.vehiclesIdle, required this.vehiclesOffline, required this.devicesOnline,
-    required this.devicesOffline, required this.devicesWeakSignal, required this.activeTripCount, required this.monthlyStats,
+    required this.devicesOffline, required this.devicesWeakSignal, required this.activeTripCount,
+    this.fuelPricePerLiter, this.fuelPriceSource, this.fuelPriceUpdated, required this.monthlyStats,
   });
 
   factory FleetStats.fromMap(Map<String, dynamic> map) => FleetStats(
@@ -95,6 +99,9 @@ class FleetStats {
     devicesOffline: map['devicesOffline'] ?? 0,
     devicesWeakSignal: map['devicesWeakSignal'] ?? 0,
     activeTripCount: map['activeTripCount'] ?? 0,
+    fuelPricePerLiter: (map['fuelPricePerLiter'] as num?)?.toDouble(),
+    fuelPriceSource: map['fuelPriceSource'] as String?,
+    fuelPriceUpdated: map['fuelPriceUpdated'] as String?,
     monthlyStats: (map['monthlyStats'] as List?)?.map((m) => MonthlyStat.fromMap(m)).toList() ?? [],
   );
 }
@@ -1863,12 +1870,20 @@ class DataEngine extends ChangeNotifier {
 
 
   Future<void> refreshData() async {
+    await _loadLiveFuelPrice();
     await _loadTrips();
     await _loadVehicles();
     await _loadDrivers();
+    await _loadFuelLogs();
     await _loadSummary();
     await loadProfileAndOrg();
     await _loadFleetSettings();
+  }
+
+  Future<void> refreshFuelPrice({bool force = true}) async {
+    await _loadLiveFuelPrice(force: force);
+    await _loadSummary();
+    await _loadTrips();
   }
 
   void updateTripStatus(String id, String status, {double? progress, double? liveSpeed, bool? power, int? idleDuration}) {
@@ -1906,8 +1921,21 @@ class DataEngine extends ChangeNotifier {
     role: 'Fleet Manager',
     timezone: '',
   );
-  AlertSettings alertSettings = AlertSettings(speedThreshold: 80, idleLimit: 15, fuelDropThreshold: 5.0, fastagThreshold: 500, whatsappEnabled: true, smsEnabled: false, pushEnabled: true, emailEnabled: true, mileageThreshold: 4.0, perTypeToggles: const {'overSpeed': true, 'excessIdle': true, 'fuelDrop': true, 'geoFence': true, 'harshBraking': true, 'eWayBill': true, 'fastag': true, 'gpsLost': true});
+  AlertSettings alertSettings = AlertSettings(speedThreshold: 80, idleLimit: 15, fuelDropThreshold: 5.0, fastagThreshold: 500, whatsappEnabled: true, smsEnabled: false, pushEnabled: true, emailEnabled: true, mileageThreshold: 4.0, fuelPricePerLiter: 99.56, perTypeToggles: const {'overSpeed': true, 'excessIdle': true, 'fuelDrop': true, 'geoFence': true, 'harshBraking': true, 'eWayBill': true, 'fastag': true, 'gpsLost': true});
   FleetStats? fleetStats;
+
+  // Live OpenFuel state (synced from /api/fuel-price/states)
+  double liveDieselPrice = 99.56;
+  double livePetrolPrice = 111.68;
+  double? nationalAvgDiesel;
+  String? lowestDieselState;
+  double? lowestDieselPrice;
+  String? highestDieselState;
+  double? highestDieselPrice;
+  int fuelStateCount = 0;
+  String fuelPriceSource = 'OpenFuel';
+  String? fuelPriceUpdated;
+  bool isRefreshingFuelPrice = false;
 
   bool isLoggedIn = true;
   bool profileLoaded = false;
@@ -2294,6 +2322,7 @@ class DataEngine extends ChangeNotifier {
 
     Future<void> _loadAll() async {
       await Future.wait([
+        _loadLiveFuelPrice(),
         _loadVehicles(),
         _loadDrivers(),
         _loadFuelLogs(),
@@ -2311,10 +2340,11 @@ class DataEngine extends ChangeNotifier {
       debugPrint('DataEngine init load completed: $e');
     }
 
-    // Poll backend periodically so database changes propagate into the UI.
+    // Poll backend periodically so database and OpenFuel changes propagate into the UI.
     // 30s is sufficient — real-time telemetry updates come from the device push layer.
     _summaryPollTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
       () async {
+        await _loadLiveFuelPrice();
         await _loadTrips();
         await _loadVehicles();
         await _loadDrivers();
@@ -2368,6 +2398,48 @@ class DataEngine extends ChangeNotifier {
   void dispose() {
     try { _summaryPollTimer?.cancel(); } catch (_) {}
     super.dispose();
+  }
+
+  Future<void> _loadLiveFuelPrice({bool force = false}) async {
+    if (force) {
+      isRefreshingFuelPrice = true;
+      notifyListeners();
+    }
+    try {
+      final url = '$baseUrl/api/fuel-price/states${force ? '?refresh=1' : ''}';
+      final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 12));
+      if (response.statusCode == 200) {
+        final d = jsonDecode(response.body) as Map<String, dynamic>;
+        final cur = (d['current'] as Map?) ?? {};
+        final nat = (d['nationalAverage'] as Map?) ?? {};
+        final low = d['cheapestDieselState'] as Map?;
+        final high = d['costliestDieselState'] as Map?;
+        final states = (d['states'] as List?) ?? [];
+
+        final nextDiesel = (cur['diesel'] as num?)?.toDouble();
+        final nextPetrol = (cur['petrol'] as num?)?.toDouble();
+        if (nextDiesel != null && nextDiesel > 0) {
+          liveDieselPrice = nextDiesel;
+          alertSettings = alertSettings.copyWith(fuelPricePerLiter: nextDiesel);
+        }
+        if (nextPetrol != null && nextPetrol > 0) {
+          livePetrolPrice = nextPetrol;
+        }
+        fuelPriceSource = (cur['source'] as String?) ?? (d['source'] as String?) ?? fuelPriceSource;
+        fuelPriceUpdated = (cur['updated'] as String?) ?? (d['updated'] as String?) ?? fuelPriceUpdated;
+        nationalAvgDiesel = (nat['diesel'] as num?)?.toDouble() ?? nationalAvgDiesel;
+        lowestDieselState = low?['state'] as String? ?? lowestDieselState;
+        lowestDieselPrice = (low?['dieselAvg'] as num?)?.toDouble() ?? lowestDieselPrice;
+        highestDieselState = high?['state'] as String? ?? highestDieselState;
+        highestDieselPrice = (high?['dieselAvg'] as num?)?.toDouble() ?? highestDieselPrice;
+        if (states.isNotEmpty) fuelStateCount = states.length;
+      }
+    } catch (e) {
+      debugPrint('Failed to load live OpenFuel prices: $e');
+    } finally {
+      isRefreshingFuelPrice = false;
+      notifyListeners();
+    }
   }
 
   Future<void> _loadFleetSettings() async {

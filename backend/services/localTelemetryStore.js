@@ -49,14 +49,16 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
 function getEffectiveSettings() {
   const s = readFleetSettings() || {};
   const livePrice = fuelPriceService.getCachedPrice();
-  const hasOverride = Number(s.fuelPricePerLiter) > 0;
-  const dieselPrice = hasOverride ? Number(s.fuelPricePerLiter) : Number(livePrice.diesel || DEFAULT_FUEL_PRICE_RS);
-  const petrolPrice = Number(livePrice.petrol || 110.82);
+  const useCustom = s.useCustomFuelPrice === true && Number(s.fuelPricePerLiter) > 0;
+  const dieselPrice = useCustom
+    ? Number(s.fuelPricePerLiter)
+    : Number(livePrice.diesel || (Number(s.fuelPricePerLiter) > 0 ? Number(s.fuelPricePerLiter) : DEFAULT_FUEL_PRICE_RS));
+  const petrolPrice = Number(livePrice.petrol || 111.68);
   return {
     fuelPrice: dieselPrice,
     dieselPrice,
     petrolPrice,
-    fuelPriceSource: hasOverride ? 'settings' : (livePrice.source || 'fallback'),
+    fuelPriceSource: useCustom ? 'settings' : (livePrice.source || 'fallback'),
     fuelPriceUpdated: livePrice.updated || null,
     speedLimitKmh: Number(s.speedThreshold) > 0 ? Number(s.speedThreshold) : 70,
     fuelDropThresholdL: Number(s.fuelDropThreshold) > 0 ? Number(s.fuelDropThreshold) : 2.0,
@@ -831,6 +833,11 @@ function getSavingsWallet(period = 'month') {
     const dist = Number((st.stats?.totalDistanceKm || 0).toFixed(2));
     const fuel = Number((a.fuelConsumedL || 0).toFixed(2));
     const eff = fuel > 0 ? Number((dist / fuel).toFixed(2)) : 0;
+    const savedL = Number((a.fuelSavedLiters || 0).toFixed(2));
+    const idleL = Number((a.idleLossLiters || 0).toFixed(2));
+    const speedL = Number((a.speedingLossLiters || 0).toFixed(2));
+    const theftL = Number((a.theftLossLiters || 0).toFixed(2));
+    const rate = agg.settings.fuelPrice;
     return {
       vehicleId: st.vehicle?.plate || st.deviceId,
       registrationNumber: st.vehicle?.plate || st.deviceId,
@@ -839,14 +846,14 @@ function getSavingsWallet(period = 'month') {
       currentEfficiency: eff,
       distance: dist,
       fuelConsumed: fuel,
-      fuelSavedLiters: Number((a.fuelSavedLiters || 0).toFixed(2)),
-      verifiedSavingsRupees: Number((a.verifiedSavingsRupees || 0).toFixed(2)),
-      idleWasteLiters: Number((a.idleLossLiters || 0).toFixed(2)),
-      idleWasteRupees: Number((a.idleLossRupees || 0).toFixed(2)),
-      speedingWasteLiters: Number((a.speedingLossLiters || 0).toFixed(2)),
-      speedingWasteRupees: Number((a.speedingLossRupees || 0).toFixed(2)),
-      theftWasteLiters: Number((a.theftLossLiters || 0).toFixed(2)),
-      theftWasteRupees: Number((a.theftLossRupees || 0).toFixed(2)),
+      fuelSavedLiters: savedL,
+      verifiedSavingsRupees: Number((savedL * rate).toFixed(2)),
+      idleWasteLiters: idleL,
+      idleWasteRupees: Number((idleL * rate).toFixed(2)),
+      speedingWasteLiters: speedL,
+      speedingWasteRupees: Number((speedL * rate).toFixed(2)),
+      theftWasteLiters: theftL,
+      theftWasteRupees: Number((theftL * rate).toFixed(2)),
       co2AvoidedKg: Number((a.co2AvoidedKg || 0).toFixed(2)),
       carbonReducedKg: Number((a.carbonReducedKg || 0).toFixed(2)),
     };
@@ -960,13 +967,13 @@ function getLocalTrips() {
       current_mileage: a.currentMileageKmL || a.avgMileageKmL || 0,
       fuel_saved: Number((a.fuelSavedLiters || 0).toFixed(2)),
       fuel_wasted: Number((a.totalLossLiters || 0).toFixed(2)),
-      money_saved: Number((a.verifiedSavingsRupees || 0).toFixed(2)),
-      money_wasted: Number((a.totalLossRupees || 0).toFixed(2)),
+      money_saved: Number(((a.fuelSavedLiters || 0) * settings.fuelPrice).toFixed(2)),
+      money_wasted: Number(((a.totalLossLiters || 0) * settings.fuelPrice).toFixed(2)),
       fuel_price: settings.fuelPrice,
-      idle_money_wasted: Number((a.idleLossRupees || 0).toFixed(2)),
+      idle_money_wasted: Number(((a.idleLossLiters || 0) * settings.fuelPrice).toFixed(2)),
       speeding_fuel_wasted: Number((a.speedingLossLiters || 0).toFixed(2)),
       theft_fuel_loss: Number((a.theftLossLiters || 0).toFixed(2)),
-      theft_money_loss: Number((a.theftLossRupees || 0).toFixed(2)),
+      theft_money_loss: Number(((a.theftLossLiters || 0) * settings.fuelPrice).toFixed(2)),
     };
   });
 }

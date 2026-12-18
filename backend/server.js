@@ -217,7 +217,17 @@ app.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().
 // Live fuel price endpoint (OpenFuel)
 app.get('/api/fuel-price', async (req, res) => {
   try {
-    const p = await fuelPriceService.getPrice();
+    const force = req.query.refresh === '1' || req.query.force === 'true';
+    const p = await fuelPriceService.getPrice(force);
+    res.json(p);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/fuel-price/refresh', async (req, res) => {
+  try {
+    const p = await fuelPriceService.getPrice(true);
     res.json(p);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -227,7 +237,8 @@ app.get('/api/fuel-price', async (req, res) => {
 // Live all-states fuel price comparison endpoint (OpenFuel)
 app.get('/api/fuel-price/states', async (req, res) => {
   try {
-    const data = await fuelPriceService.getAllStateComparison();
+    const force = req.query.refresh === '1' || req.query.force === 'true';
+    const data = await fuelPriceService.getAllStateComparison(force);
     res.json(data);
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -31,7 +31,9 @@ class _FuelLossScreenState extends State<FuelLossScreen> {
     return Consumer<DataEngine>(
       builder: (ctx, engine, _) {
         final stats = engine.fleetStats;
-        final price = (stats != null && stats.fuelConsumedL > 0) ? (stats.fuelCostRupees / stats.fuelConsumedL) : 96.0;
+        final price = (stats != null && stats.fuelConsumedL > 0)
+            ? (stats.fuelCostRupees / stats.fuelConsumedL)
+            : (stats?.fuelPricePerLiter ?? engine.liveDieselPrice);
         final idleLossRs = stats?.idleLossRupees ?? 0.0;
         final idleLossL = stats?.idleLossLiters ?? (price > 0 ? (idleLossRs / price) : 0.0);
 
